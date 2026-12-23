@@ -76,6 +76,8 @@ func TestBeforeRunGitFailures(t *testing.T) {
 		{"low speed", "clone", access + "Operation too slow. Less than 1 bytes/sec transferred the last 1 seconds", 15},
 		{"connect timeout", "clone", access + "Failed to connect to test port 443: Timeout was reached", 15},
 		{"credential challenge", "clone", "fatal: could not read Password for 'https://test': terminal prompts disabled", 12},
+		{"TLS handshake timeout", "clone", access + "SSL connection timeout", 15},
+		{"other TLS connection failure", "clone", access + "SSL connection failed", 1},
 		{"curl TLS", "clone", rpc + "curl 60 SSL peer certificate", 18},
 		{"http boundary", "clone", access + "The requested URL returned error: 5030", 1},
 		{"curl boundary", "clone", rpc + "curl 280 bad", 1},

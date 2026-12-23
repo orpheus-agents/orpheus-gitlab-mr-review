@@ -196,6 +196,10 @@ An earlier agent failure or cancellation takes precedence. Session links require
 `{{ .SessionURL }}` in the failure template.
 The connector confirms the error marker before removing its reviewer.
 
+Ref discovery and fetch RPC share the same allowlist of transport diagnostics. The RPC message
+also supplies curl and sometimes HTTP codes. Unknown or conflicting evidence gets a generic
+stage description. Test TLS handshake timeouts separately from certificate errors.
+
 When changing Git error handling, exercise noninteractive Git against local HTTP fixtures at ref
 discovery and fetch RPC. Cover TCP resets, HTTP/2 stream resets and certificate diagnostics from
 both GnuTLS and OpenSSL in the script tests. Check that a transport diagnostic survives SIGPIPE

@@ -68,7 +68,10 @@ def transport_error(reason):
         return http_error(status[1])
     if reason.startswith("Could not resolve host:"):
         return 10
-    if reason.startswith(("Connection timed out", "Operation timed out", "Operation too slow.", "Timeout was reached")):
+    if reason.startswith((
+        "Connection timed out", "Operation timed out", "Operation too slow.",
+        "Timeout was reached", "SSL connection timeout",
+    )):
         return 15
     if reason.startswith("Failed to connect to "):
         return 15 if reason.lower().endswith(("timed out", "timeout was reached")) else 11
