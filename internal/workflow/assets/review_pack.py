@@ -66,6 +66,10 @@ def parse_scalar(value):
             raise InvalidArtifacts("invalid quoted front matter value") from error
         if not isinstance(parsed, str):
             raise InvalidArtifacts("front matter value must be a string")
+        try:
+            parsed.encode("utf-8")
+        except UnicodeEncodeError as error:
+            raise InvalidArtifacts("invalid Unicode in quoted front matter value") from error
         return parsed
     return value
 

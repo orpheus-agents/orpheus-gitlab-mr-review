@@ -3,6 +3,7 @@ package workflow
 import (
 	"context"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -41,6 +42,8 @@ func TestBeforeRunGitFailures(t *testing.T) {
 		{"git_transfer_interrupted", "ref", rpc + "curl 18 transfer closed with outstanding read data remaining\nfatal: early EOF", 16},
 		{"truncated response", "clone", access + "end of response with 97 bytes missing", 16},
 		{"truncated transfer", "clone", access + "transfer closed with 52 bytes remaining to read", 16},
+		{"RPC reset", "clone", rpc + "curl 56 Recv failure: Connection reset by peer", 16},
+		{"unrelated curl 56", "clone", rpc + "curl 56 Proxy CONNECT aborted", 1},
 		{"connection reset", "fetch", access + "Recv failure: Connection reset by peer", 16},
 		{"git_service_unavailable", "clone", access + "The requested URL returned error: 503", 17},
 		{"bad gateway", "fetch", rpc + "HTTP 502 curl 22 The requested URL returned error: 502", 17},
@@ -109,6 +112,7 @@ func TestGitTransferHTTP(t *testing.T) {
 	}{
 		{"challenge", 401, 12, false}, {"denied", 403, 12, false}, {"unavailable", 503, 17, false},
 		{"short advertisement", 200, 16, false}, {"RPC unavailable", 503, 17, true}, {"short RPC", 200, 16, true},
+		{"reset RPC", 0, 16, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -118,6 +122,17 @@ func TestGitTransferHTTP(t *testing.T) {
 					return
 				}
 				switch tc.status {
+				case 0:
+					conn, _, err := http.NewResponseController(w).Hijack()
+					if err != nil {
+						t.Error(err)
+						return
+					}
+					if err := conn.(*net.TCPConn).SetLinger(0); err != nil {
+						t.Error(err)
+					}
+					_ = conn.Close()
+					return
 				case 401:
 					w.Header().Set("WWW-Authenticate", `Basic realm="test"`)
 				case 200:

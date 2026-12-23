@@ -21,6 +21,7 @@ func TestHookFailurePublication(t *testing.T) {
 		{"English", "en", "Failed. {{ .Reason }}", "Failed. DNS could not resolve the Git server address."},
 		{"omit", "ru", "Ошибка проверки", "Ошибка проверки"},
 		{"old", "ru-RU", "{{ .Reason }}", "Не удалось подготовить репозиторий для ревью (before_run, код 10)."},
+		{"language changed", "en", "Ошибка. {{ .Reason }}", "Ошибка. Could not prepare the repository for review (before_run, exit code 10)."},
 		{"other id", "RU", "{{ .Reason }}", "Не удалось подготовить репозиторий для ревью (before_run, код 10)."},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -31,10 +32,14 @@ func TestHookFailurePublication(t *testing.T) {
 			if tc.name != "other id" {
 				metadata.WorkflowID = options.WorkflowID
 			}
+			if tc.name == "language changed" {
+				options.Language = "ru"
+			}
 			if tc.name != "old" {
 				metadata.WorkflowRevision, err = workflow.Revision(options)
 				require.NoError(t, err)
 			}
+			options.Language = tc.language
 			raw, err := json.Marshal(metadata)
 			require.NoError(t, err)
 			const private = "secret @user https://private.test"

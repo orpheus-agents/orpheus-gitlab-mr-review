@@ -321,6 +321,23 @@ func TestEmbeddedHelperFailsClosedWithPendingFinding(t *testing.T) {
 	require.ErrorAs(t, err, &exit)
 	require.Equal(t, 21, exit.ExitCode())
 	require.Empty(t, output)
+
+	invalid := `---
+id: F-0001
+path: service.go
+line: 1
+severity: warning
+title: "bad\ud800"
+source: test
+---
+Body
+`
+	require.NoError(t, os.WriteFile(filepath.Join(reviewDirectory, "confirmed", "F-0001.md"), []byte(invalid), 0600))
+	output, err = exec.Command("python3", helperPath, reviewDirectory).Output()
+	require.ErrorAs(t, err, &exit)
+	require.Equal(t, 21, exit.ExitCode())
+	require.Contains(t, string(exit.Stderr), "invalid Unicode")
+	require.Empty(t, output)
 }
 
 func TestRenderedHooksPreparePinnedCheckoutAndProduceBundle(t *testing.T) {

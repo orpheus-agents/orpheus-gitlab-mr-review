@@ -139,7 +139,8 @@ values and hidden markers stay unchanged. Default completion, failure and skip m
 with ✅, ⚠️ and ⏭️ emoji. The failure note includes the public Orpheus error message or a safe
 application failure description, without a session link. For hook failures, the connector explains
 the cause in Russian for `Russian`, `ru` and `ru-*` (case-insensitive), and in English otherwise.
-Custom templates keep their original wording.
+The current workflow selects the reason language even after a routing change. Saved templates
+keep their original wording. If the workflow is gone, the reason defaults to English.
 
 ### Publication notes
 

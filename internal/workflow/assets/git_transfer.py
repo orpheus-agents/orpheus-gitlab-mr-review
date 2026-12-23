@@ -44,10 +44,12 @@ def diagnostic(line, ref):
             return 18
         return 1
 
-    rpc = re.match(r"error: RPC failed; (?:HTTP (\d+) )?curl (\d+)(?: |$)", line)
+    rpc = re.fullmatch(r"error: RPC failed; (?:HTTP (\d+) )?curl (\d+)(?: (.*))?", line)
     if rpc:
         if rpc[1] and rpc[1] != "200":
             return http_error(rpc[1])
+        if rpc[2] == "56" and rpc[3] in ("Recv failure: Connection reset by peer", "Connection reset by peer"):
+            return 16
         return {"18": 16, "28": 15, "60": 18}.get(rpc[2], 1)
     return None
 
