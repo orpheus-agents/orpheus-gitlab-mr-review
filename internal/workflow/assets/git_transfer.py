@@ -1,0 +1,69 @@
+"""Run one Git transfer and classify its own diagnostics for before_run."""
+
+import os
+import re
+import subprocess
+import sys
+
+
+def http_error(status):
+    if status in ("401", "403"):
+        return 12
+    if status in ("502", "503", "504"):
+        return 17
+    return 1
+
+
+def diagnostic(line, ref):
+    if ref and line == f"fatal: couldn't find remote ref {ref}":
+        return 13
+    if line.startswith("fatal: Authentication failed for '"):
+        return 12
+    # Match the transport diagnostic, never a URL, ref or remote: message.
+    match = re.fullmatch(r"fatal: unable to access '.*': (.+)", line)
+    if match:
+        reason = match[1]
+        status = re.fullmatch(r"The requested URL returned error: (\d+)", reason)
+        if status:
+            return http_error(status[1])
+        if reason.startswith("Could not resolve host:"):
+            return 10
+        if reason.startswith(("Connection timed out", "Operation timed out")):
+            return 15
+        if reason.startswith("Failed to connect to "):
+            return 15 if "timed out" in reason.lower() else 11
+        if reason in ("Connection reset by peer", "Recv failure: Connection reset by peer"):
+            return 16
+        if reason.startswith("SSL certificate problem:"):
+            return 18
+        return 1
+
+    rpc = re.match(r"error: RPC failed; (?:HTTP (\d+) )?curl (\d+)(?: |$)", line)
+    if rpc:
+        if rpc[1] and rpc[1] != "200":
+            return http_error(rpc[1])
+        return {"18": 16, "28": 15, "60": 18}.get(rpc[2], 1)
+    return None
+
+
+def main(args):
+    ref = args[-1][1:].split(":", 1)[0] if args[-1].startswith("+refs/") else None
+    reasons = set()
+    with subprocess.Popen(
+        ["git", *args], env=dict(os.environ, LC_ALL="C"),
+        stdout=sys.stderr, stderr=subprocess.PIPE,
+    ) as git:
+        for line in git.stderr:
+            sys.stderr.buffer.write(line)
+            reason = diagnostic(line.decode("utf-8", "replace").rstrip("\r\n"), ref)
+            if reason is not None:
+                reasons.add(reason)
+    if git.returncode == 0:
+        return 0
+    if git.returncode < 0:
+        return 128 - git.returncode
+    return reasons.pop() if len(reasons) == 1 else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

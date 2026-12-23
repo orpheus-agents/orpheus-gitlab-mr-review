@@ -19,6 +19,9 @@ var promptAsset string
 //go:embed assets/review_pack.py
 var helperAsset string
 
+//go:embed assets/git_transfer.py
+var gitTransfer string
+
 const revisionFormatVersion = "workflow-revision-v3"
 
 func Revision(options Options) (string, error) {
@@ -42,6 +45,7 @@ func Revision(options Options) (string, error) {
 		string(settings),
 		promptAsset,
 		helperAsset,
+		gitTransfer,
 		beforeRunTemplate,
 		afterRunTemplate,
 	), nil

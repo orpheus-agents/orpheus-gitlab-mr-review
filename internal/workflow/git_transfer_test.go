@@ -1,0 +1,85 @@
+package workflow
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+func TestBeforeRunGitFailures(t *testing.T) {
+	t.Parallel()
+	contract, err := BuildSessionContract(contractReviewInput(), contractOptions())
+	require.NoError(t, err)
+	const access = "fatal: unable to access 'https://example.test/x/': "
+	const rpc = "error: RPC failed; "
+	const ref = "fatal: couldn't find remote ref refs/merge-requests/2989/head"
+	for _, tc := range []struct {
+		name, command, diagnostic string
+		want                      int
+	}{
+		{"git_dns_failed", "clone", "update available\n" + access + "Could not resolve host: example.test", 10},
+		{"git_connection_failed", "fetch", access + "Failed to connect to example.test port 443: Connection refused", 11},
+		{"git_access_denied", "clone", "remote: Could not resolve host: bad\n" + access + "The requested URL returned error: 403", 12},
+		{"unauthorized", "clone", access + "The requested URL returned error: 401", 12},
+		{"auth", "clone", "fatal: Authentication failed for 'https://example.test/'", 12},
+		{"git_ref_missing", "ref", ref, 13},
+		{"irrelevant ref", "clone", ref, 1},
+		{"head_changed", "changed", "", 14},
+		{"rev-parse failed", "rev-parse", "", 1},
+		{"git_transfer_timeout", "clone", access + "Failed to connect to example.test: Connection timed out", 15},
+		{"operation timeout", "clone", access + "Operation timed out after 5000 milliseconds", 15},
+		{"curl timeout", "clone", rpc + "curl 28 Operation timed out", 15},
+		{"git_transfer_interrupted", "ref", rpc + "curl 18 transfer closed with outstanding read data remaining\nfatal: early EOF", 16},
+		{"connection reset", "fetch", access + "Recv failure: Connection reset by peer", 16},
+		{"git_service_unavailable", "clone", access + "The requested URL returned error: 503", 17},
+		{"bad gateway", "fetch", rpc + "HTTP 502 curl 22 The requested URL returned error: 502", 17},
+		{"gateway timeout", "clone", access + "The requested URL returned error: 504", 17},
+		{"git_tls_failed", "clone", access + "SSL certificate problem: certificate has expired", 18},
+		{"curl TLS", "clone", rpc + "curl 60 SSL peer certificate", 18},
+		{"http boundary", "clone", access + "The requested URL returned error: 5030", 1},
+		{"curl boundary", "clone", rpc + "curl 280 bad", 1},
+		{"url", "clone", "fatal: unable to access 'https://example.test/503/': unrelated", 1},
+		{"remote", "clone", "remote: " + access + "Could not resolve host: foo", 1},
+		{"conflict", "clone", access + "Could not resolve host: foo\n" + access + "The requested URL returned error: 403", 1},
+		{"reserved tool status", "checkout", "", 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			script := `#!/bin/sh
+op=$1
+case "$*" in *+refs/*) op=ref;; esac
+if [ "$op" = "$FAIL" ]; then
+  echo "$op" >> "$CALLS"
+  echo "$DIAG" >&2
+  case "$op" in
+   clone|fetch|ref) test "$LC_ALL" = C || exit 99; exit 128;;
+   *) exit 10;;
+  esac
+fi
+if [ "$op" = rev-parse ]; then
+  if [ "$FAIL" = changed ]; then echo other; else echo head; fi
+fi
+`
+			require.NoError(t, os.WriteFile(filepath.Join(dir, "git"), []byte(script), 0700))
+			cmd := exec.Command("sh", "-c", *contract.Request.Configuration.Hooks.BeforeRun)
+			cmd.Dir = t.TempDir()
+			calls := filepath.Join(dir, "calls")
+			cmd.Env = append(hookEnvironment(*contract.Request.Env), "PATH="+dir+string(os.PathListSeparator)+os.Getenv("PATH"), "CALLS="+calls, "FAIL="+tc.command, "DIAG="+tc.diagnostic)
+			stdout, err := cmd.Output()
+			var exit *exec.ExitError
+			require.ErrorAs(t, err, &exit)
+			require.Equal(t, tc.want, exit.ExitCode(), string(exit.Stderr))
+			require.Empty(t, stdout)
+			if tc.command != "changed" {
+				log, err := os.ReadFile(calls)
+				require.NoError(t, err)
+				require.Equal(t, tc.command, strings.TrimSpace(string(log)))
+			}
+		})
+	}
+}

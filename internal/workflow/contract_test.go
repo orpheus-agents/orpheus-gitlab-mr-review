@@ -311,7 +311,15 @@ func TestEmbeddedHelperFailsClosedWithPendingFinding(t *testing.T) {
 	command := exec.Command("python3", helperPath, reviewDirectory)
 	output, err := command.Output()
 
-	require.Error(t, err)
+	var exit *exec.ExitError
+	require.ErrorAs(t, err, &exit)
+	require.Equal(t, 20, exit.ExitCode())
+	require.Empty(t, output)
+
+	require.NoError(t, os.Rename(filepath.Join(reviewDirectory, "findings", "F-0001.md"), filepath.Join(reviewDirectory, "confirmed", "F-0001.md")))
+	output, err = exec.Command("python3", helperPath, reviewDirectory).Output()
+	require.ErrorAs(t, err, &exit)
+	require.Equal(t, 21, exit.ExitCode())
 	require.Empty(t, output)
 }
 
