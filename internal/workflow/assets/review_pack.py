@@ -8,9 +8,13 @@ import os
 from pathlib import Path, PurePosixPath
 import re
 import sys
+import unicodedata
 import zlib
 
 SCHEMA_VERSION = 1
+BUNDLE_VERSION = 2
+MAX_SUMMARY_BYTES = 512
+UNSAFE_SUMMARY = re.compile(r"[@<>]|//|\b(?:www\.|(?:https?|ftps?|file|mailto|data|javascript|ssh|git):\S)|\b[\w-]+\.[a-z]{2,}[/#?]", re.I)
 MAX_CONTRACT_BYTES = 64 * 1024
 MAX_ARTIFACT_BYTES = 256 * 1024
 MAX_FIELD_BYTES = 4 * 1024
@@ -180,6 +184,34 @@ def parse_findings(directory):
     return findings
 
 
+def parse_blocked(directory):
+    checks = []
+    for artifact in list_files(directory):
+        if not FINDING_NAME.fullmatch(artifact.name):
+            raise InvalidArtifacts("invalid blocked check filename")
+        check = {"id": artifact.stem}
+        checks.append(check)
+        # Read enough to detect overflow even with a trailing CRLF. Never publish a prefix.
+        with artifact.open("rb") as stream:
+            data = stream.read(MAX_SUMMARY_BYTES + 3)
+        if data.endswith(b"\r\n"):
+            data = data[:-2]
+        elif data.endswith(b"\n"):
+            data = data[:-1]
+        if len(data) > MAX_SUMMARY_BYTES:
+            continue
+        try:
+            text = data.decode("utf-8")
+        except UnicodeDecodeError:
+            continue
+        if not text.strip() or UNSAFE_SUMMARY.search(text):
+            continue
+        if any(unicodedata.category(c) in {"Cc", "Cf", "Zl", "Zp"} or c == "\ufffd" for c in text):
+            continue
+        check["summary"] = text.strip()
+    return sorted(checks, key=lambda item: item["id"])
+
+
 def parse_recommendations(directory):
     recommendations = []
     for artifact in list_files(directory):
@@ -240,7 +272,8 @@ def read_contract(review_dir):
     gitlab = expect_mapping(contract.get("gitlab"), "gitlab")
     review = expect_mapping(contract.get("review"), "review")
     protocol = expect_mapping(contract.get("protocol"), "protocol")
-    if protocol.get("bundle_schema_version") != SCHEMA_VERSION:
+    if (contract_value(protocol, "bundle_schema_version", int) != BUNDLE_VERSION or
+            contract_value(protocol, "artifact_schema_version", int) != BUNDLE_VERSION):
         raise InvalidArtifacts("unsupported bundle schema")
     return {
         "workflow": {
@@ -268,16 +301,21 @@ def build_bundle(review_dir):
         raise PendingFindings("pending findings must be empty")
     confirmed = parse_findings(review_dir / "confirmed")
     rejected = parse_findings(review_dir / "rejected")
-    identifiers = [item["id"] for item in confirmed + rejected]
+    blocked = parse_blocked(review_dir / "blocked")
+    identifiers = [item["id"] for item in confirmed + rejected + blocked]
     if len(identifiers) != len(set(identifiers)):
         raise InvalidArtifacts("finding ids must be unique")
     recommendations = parse_recommendations(review_dir / "recommendations")
     resolutions = parse_resolutions(review_dir / "resolutions")
     if len(identifiers) + len(recommendations) + len(resolutions) > MAX_ITEMS:
         raise InvalidArtifacts("artifact count exceeds limit")
+    if blocked:
+        recommendations = []
+        resolutions = []
     return {
-        "schema_version": SCHEMA_VERSION,
-        "stage": "ready",
+        "schema_version": BUNDLE_VERSION,
+        "stage": "partial" if blocked else "ready",
+        "blocked": blocked,
         "workflow": contract["workflow"],
         "identity": contract["identity"],
         "review": contract["review"],
@@ -286,7 +324,7 @@ def build_bundle(review_dir):
             "rejected": len(rejected),
             "recommendations": len(recommendations),
             "resolutions": len(resolutions),
-            "pending": 0,
+            "pending": len(blocked),
         },
         "confirmed": confirmed,
         "recommendations": recommendations,

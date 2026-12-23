@@ -5,11 +5,12 @@ import "github.com/orpheus-agents/orpheus-gitlab-mr-review/internal/review"
 const (
 	Namespace             = "gitlab/mr-review"
 	MetadataSchemaVersion = 1
-	ArtifactSchemaVersion = 1
-	BundleSchemaVersion   = 1
+	ArtifactSchemaVersion = 2
+	BundleSchemaVersion   = 2
 )
 
 type MetadataV1 struct {
+	Language         string                `json:"language,omitempty"`
 	Notes            *review.NoteTemplates `json:"notes,omitempty"`
 	SchemaVersion    int                   `json:"schema_version"`
 	WorkflowID       string                `json:"workflow_id"`

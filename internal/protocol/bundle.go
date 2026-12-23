@@ -19,9 +19,11 @@ import (
 )
 
 const (
-	SchemaVersion = 1
-	Encoding      = "zlib+base64"
-	StageReady    = "ready"
+	EnvelopeVersion = 1
+	BundleVersion   = 2
+	StagePartial    = "partial"
+	Encoding        = "zlib+base64"
+	StageReady      = "ready"
 )
 
 type Envelope struct {
@@ -33,6 +35,7 @@ type Envelope struct {
 }
 
 type Bundle struct {
+	Blocked         BlockedChecks    `json:"blocked,omitzero"`
 	SchemaVersion   int              `json:"schema_version"`
 	Stage           string           `json:"stage"`
 	Workflow        WorkflowIdentity `json:"workflow"`
@@ -104,9 +107,10 @@ type Resolution struct {
 }
 
 type Expected struct {
-	Workflow WorkflowIdentity
-	Identity ReviewIdentity
-	Review   ReviewIdentityV1
+	SchemaVersion int
+	Workflow      WorkflowIdentity
+	Identity      ReviewIdentity
+	Review        ReviewIdentityV1
 }
 
 type Limits struct {
@@ -163,7 +167,7 @@ func Decode(output []byte, limits Limits, expected Expected) (Bundle, error) {
 	if err := decodeSingleJSON(output, &envelope); err != nil {
 		return Bundle{}, invalid("invalid_envelope_json", err)
 	}
-	if envelope.SchemaVersion != SchemaVersion {
+	if envelope.SchemaVersion != EnvelopeVersion {
 		return Bundle{}, invalid("unsupported_envelope_schema", nil)
 	}
 	if envelope.Encoding != Encoding {
@@ -189,6 +193,10 @@ func Decode(output []byte, limits Limits, expected Expected) (Bundle, error) {
 	}
 
 	var bundle Bundle
+	// Missing or null v2 counters must not silently become zero.
+	if expected.SchemaVersion == BundleVersion {
+		bundle.Counts = Counts{Confirmed: -1, Rejected: -1, Recommendations: -1, Resolutions: -1, Pending: -1}
+	}
 	if err := decodeSingleJSON(payload, &bundle); err != nil {
 		return Bundle{}, invalid("invalid_payload_json", err)
 	}
@@ -221,7 +229,7 @@ func Encode(bundle Bundle, limits Limits) ([]byte, error) {
 	}
 	digest := sha256.Sum256(payload)
 	envelope := Envelope{
-		SchemaVersion:     SchemaVersion,
+		SchemaVersion:     EnvelopeVersion,
 		Encoding:          Encoding,
 		PayloadSHA256:     "sha256:" + hex.EncodeToString(digest[:]),
 		UncompressedBytes: len(payload),
@@ -242,13 +250,29 @@ func Validate(bundle Bundle, limits Limits, expected Expected) error {
 	if err := validateLimits(limits); err != nil {
 		return err
 	}
-	if bundle.SchemaVersion != SchemaVersion {
+	if bundle.SchemaVersion != expected.SchemaVersion {
 		return invalid("unsupported_bundle_schema", nil)
 	}
-	if bundle.Stage != StageReady {
-		return invalid("bundle_not_ready", nil)
+	switch bundle.SchemaVersion {
+	case 1:
+		if bundle.Stage != StageReady || bundle.Blocked != nil {
+			return invalid("bundle_not_ready", nil)
+		}
+	case BundleVersion:
+		if bundle.Blocked == nil || bundle.Confirmed == nil || bundle.Recommendations == nil || bundle.Resolutions == nil {
+			return invalid("invalid_payload_json", nil)
+		}
+		if len(bundle.Blocked) == 0 {
+			if bundle.Stage != StageReady {
+				return invalid("bundle_not_ready", nil)
+			}
+		} else if bundle.Stage != StagePartial || len(bundle.Recommendations) != 0 || len(bundle.Resolutions) != 0 {
+			return invalid("bundle_not_ready", nil)
+		}
+	default:
+		return invalid("unsupported_bundle_schema", nil)
 	}
-	if bundle.Counts.Pending != 0 {
+	if bundle.Counts.Pending != len(bundle.Blocked) {
 		return invalid("pending_findings", nil)
 	}
 	if bundle.Counts.Confirmed != len(bundle.Confirmed) ||
@@ -259,8 +283,8 @@ func Validate(bundle Bundle, limits Limits, expected Expected) error {
 	if bundle.Counts.Rejected < 0 {
 		return invalid("count_mismatch", nil)
 	}
-	items := len(bundle.Confirmed) + bundle.Counts.Rejected + len(bundle.Recommendations) + len(bundle.Resolutions)
-	if items > limits.MaxItems {
+	items := len(bundle.Confirmed) + len(bundle.Blocked) + len(bundle.Recommendations) + len(bundle.Resolutions)
+	if items > limits.MaxItems-bundle.Counts.Rejected {
 		return invalid("too_many_items", nil)
 	}
 	if bundle.Workflow != expected.Workflow {
@@ -283,7 +307,19 @@ func Validate(bundle Bundle, limits Limits, expected Expected) error {
 	}
 
 	seenIDs := make(map[string]struct{}, len(bundle.Confirmed))
+	for i, check := range bundle.Blocked {
+		if !validID(check.ID, limits.MaxFieldBytes) {
+			return invalid("invalid_finding_id", nil)
+		}
+		if i > 0 && bundle.Blocked[i-1].ID >= check.ID {
+			return invalid("findings_not_sorted", nil)
+		}
+		seenIDs[check.ID] = struct{}{}
+	}
 	for _, finding := range bundle.Confirmed {
+		if bundle.SchemaVersion == BundleVersion && !validID(finding.ID, limits.MaxFieldBytes) {
+			return invalid("invalid_finding_id", nil)
+		}
 		if err := validateFinding(finding, limits, seenIDs); err != nil {
 			return err
 		}

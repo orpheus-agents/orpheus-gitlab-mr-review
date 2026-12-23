@@ -156,11 +156,14 @@ func TestErrorPublicationWithoutSessionAndAfterUncertainResponse(t *testing.T) {
 }
 
 func TestTerminalMarkersRequireOwnedTrailingNote(t *testing.T) {
-	for _, markerKind := range []string{"completion", "error", "skipped"} {
+	for _, markerKind := range []string{"completion", "partial", "error", "skipped"} {
 		for _, forged := range []string{"other_author", "not_trailing"} {
 			t.Run(markerKind+"/"+forged, func(t *testing.T) {
 				input, client := publicationFixture(t)
 				marker := CompletionMarker(input.ReviewFingerprint)
+				if markerKind == "partial" {
+					marker = PartialMarker(input.ReviewFingerprint)
+				}
 				if markerKind == "error" {
 					marker = ErrorMarker(input.ReviewFingerprint)
 				}
@@ -343,7 +346,7 @@ func TestCustomSuccessNoteUsesCountsAndServiceMarker(t *testing.T) {
 		}
 		bundle := publicationBundle(input, findings)
 		notes := review.NoteTemplates{Success: "✅ Проверка завершена. Находок: {{ .FindingsCount }}."}
-		require.NoError(t, New(zap.NewNop(), client, "https://gitlab.example.test").Publish(t.Context(), input, bundle, notes))
+		require.NoError(t, New(zap.NewNop(), client, "https://gitlab.example.test").Publish(t.Context(), input, bundle, Options{Success: notes.Success}))
 		body := client.discussions[len(client.discussions)-1].Notes[0].Body
 		require.Contains(t, body, "✅ Проверка завершена. Находок: "+strconv.Itoa(count)+".")
 		require.Equal(t, CompletionMarker(input.ReviewFingerprint), trailingMarker(body))

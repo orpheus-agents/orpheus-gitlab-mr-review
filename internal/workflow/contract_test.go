@@ -56,7 +56,7 @@ func TestBuildSessionContract(t *testing.T) {
 			ArtifactsPath:     ".orpheus/reviews/" + strings.Repeat("d", 64),
 		},
 		DiffRefs: DiffRefsMetadata{BaseSHA: "base", StartSHA: "start", HeadSHA: "head"},
-		Protocol: ProtocolMetadata{ArtifactSchemaVersion: 1, BundleSchemaVersion: 1, HelperSHA256: helperDigest()},
+		Protocol: ProtocolMetadata{ArtifactSchemaVersion: 2, BundleSchemaVersion: 2, HelperSHA256: helperDigest()},
 	}, contract.Metadata)
 
 	request := contract.Request
@@ -112,7 +112,7 @@ func TestBuildSessionContract(t *testing.T) {
 			"artifacts_path": %q
 		},
 		"diff_refs": {"base_sha": "base", "start_sha": "start", "head_sha": "head"},
-		"protocol": {"artifact_schema_version": 1, "bundle_schema_version": 1, "helper_sha256": %q}
+		"protocol": {"artifact_schema_version": 2, "bundle_schema_version": 2, "helper_sha256": %q}
 	}`,
 		revision,
 		strings.Repeat("d", 64),
@@ -234,7 +234,7 @@ func TestEmbeddedHelperProducesBundleAcceptedByConnector(t *testing.T) {
 	require.NoError(t, err)
 	directory := t.TempDir()
 	reviewDirectory := filepath.Join(directory, "review")
-	for _, name := range []string{"findings", "confirmed", "rejected", "recommendations", "resolutions", "tmp"} {
+	for _, name := range []string{"findings", "blocked", "confirmed", "rejected", "recommendations", "resolutions", "tmp"} {
 		require.NoError(t, os.MkdirAll(filepath.Join(reviewDirectory, name), 0o700))
 	}
 	metadata, err := json.Marshal(contract.Metadata)
@@ -269,6 +269,7 @@ Rejected after checking the caller.
 	require.NoError(t, err)
 
 	bundle, err := protocol.Decode(output, protocol.DefaultLimits(), protocol.Expected{
+		SchemaVersion: 2,
 		Workflow: protocol.WorkflowIdentity{
 			ID:           contract.Metadata.WorkflowID,
 			Revision:     contract.Metadata.WorkflowRevision,
@@ -299,7 +300,7 @@ func TestEmbeddedHelperFailsClosedWithPendingFinding(t *testing.T) {
 	require.NoError(t, err)
 	directory := t.TempDir()
 	reviewDirectory := filepath.Join(directory, "review")
-	for _, name := range []string{"findings", "confirmed", "rejected", "recommendations", "resolutions", "tmp"} {
+	for _, name := range []string{"findings", "blocked", "confirmed", "rejected", "recommendations", "resolutions", "tmp"} {
 		require.NoError(t, os.MkdirAll(filepath.Join(reviewDirectory, name), 0o700))
 	}
 	metadata, err := json.Marshal(contract.Metadata)
@@ -422,6 +423,67 @@ The changed behavior needs an explicit guard.
 	require.Equal(t, "F-0001", bundle.Confirmed[0].ID)
 	require.Equal(t, "old-discussion", bundle.Confirmed[0].Previous.DiscussionID)
 	require.Equal(t, "The guard is still missing on the same parser path.", bundle.Confirmed[0].Previous.RecurrenceComment)
+	require.Equal(t, protocol.StageReady, bundle.Stage)
+
+	dir := filepath.Join(workspace, contract.Metadata.Review.ArtifactsPath)
+	write := func(name, body string) {
+		t.Helper()
+		require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte(body), 0600))
+	}
+	pack := func(code int) protocol.Bundle {
+		t.Helper()
+		cmd := exec.Command("sh", "-c", *hooks.Hooks.AfterRun)
+		cmd.Dir, cmd.Env = workspace, hookEnvironment(hooks.Environment)
+		stderr.Reset()
+		cmd.Stderr = &stderr
+		raw, err := cmd.Output()
+		require.NotContains(t, stderr.String(), "PRIVATE")
+		if code != 0 {
+			var exit *exec.ExitError
+			require.ErrorAs(t, err, &exit)
+			require.Equal(t, code, exit.ExitCode())
+			require.Empty(t, raw)
+			return protocol.Bundle{}
+		}
+		require.NoError(t, err, stderr.String())
+		// Inspect the helper payload before the connector applies its own fallback.
+		inspect := exec.Command("python3", "-c", "import json,sys,zlib,base64;print(zlib.decompress(base64.b64decode(json.load(sys.stdin)['payload'])))")
+		inspect.Stdin = bytes.NewReader(raw)
+		payload, err := inspect.Output()
+		require.NoError(t, err)
+		require.NotContains(t, string(payload), "PRIVATE")
+		result, err := protocol.Decode(raw, protocol.DefaultLimits(), ProtocolExpected(contract.Metadata))
+		require.NoError(t, err)
+		return result
+	}
+	write("tmp/F-0002.md", "PRIVATE draft")
+	write("blocked/F-0003.md", "https://example.test/PRIVATE")
+	write("blocked/F-0002.md", "Schema check:\u00a0the baseline lacks go.mod:12 and openapi.yaml.\r\n")
+	write("recommendations/idea.md", "PRIVATE recommendation")
+	write("resolutions/fix.md", "---\ndiscussion_id: old\nnote_id: 123\nmarker: old\n---\nPRIVATE resolution")
+	partial := pack(0)
+	require.Equal(t, protocol.StagePartial, partial.Stage)
+	require.Equal(t, bundle.Confirmed, partial.Confirmed)
+	require.Equal(t, protocol.Counts{Confirmed: 1, Pending: 2}, partial.Counts)
+	require.Equal(t, protocol.BlockedChecks{{ID: "F-0002", Summary: "Schema check:\u00a0the baseline lacks go.mod:12 and openapi.yaml."}, {ID: "F-0003"}}, partial.Blocked)
+	require.NoError(t, os.Remove(findingPath))
+	write("blocked/F-0002.md", "\xffPRIVATE")
+	write("blocked/F-0004.md", strings.Repeat("A", 513))
+	write("blocked/F-0005.md", "PRIVATE\nsecond line")
+	partial = pack(0)
+	require.Equal(t, protocol.StagePartial, partial.Stage)
+	require.Equal(t, protocol.Counts{Pending: 4}, partial.Counts)
+	for _, check := range partial.Blocked {
+		require.Empty(t, check.Summary)
+	}
+	write("findings/F-0006.md", "PRIVATE draft")
+	pack(20)
+	require.NoError(t, os.Remove(filepath.Join(dir, "findings/F-0006.md")))
+	write("recommendations/idea.md", "")
+	pack(21)
+	write("recommendations/idea.md", "valid")
+	require.NoError(t, os.Symlink("F-0002.md", filepath.Join(dir, "blocked/F-0006.md")))
+	pack(21)
 }
 
 func TestEmbeddedPromptOwnsCoreOperatingContractAndIsEnglish(t *testing.T) {
@@ -451,6 +513,14 @@ func TestMetadataRoundTripAndInputValidation(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, ValidateMetadata(metadata, input))
 	require.Equal(t, protocolExpected(metadata), ProtocolExpected(metadata))
+	legacy := metadata
+	legacy.Protocol.ArtifactSchemaVersion = 1
+	require.Error(t, ValidateMetadata(legacy, input))
+	legacy.Protocol.BundleSchemaVersion = 1
+	require.NoError(t, ValidateMetadata(legacy, input))
+	require.Equal(t, 1, ProtocolExpected(legacy).SchemaVersion)
+	legacy.Protocol.ArtifactSchemaVersion = 2
+	require.Error(t, ValidateMetadata(legacy, input))
 
 	metadata.Review.ReviewFingerprint = strings.Repeat("f", 64)
 	require.EqualError(t, ValidateMetadata(metadata, input), "validate workflow metadata: review fingerprint mismatch")
@@ -487,6 +557,7 @@ func contractOptions() Options {
 
 func protocolExpected(metadata MetadataV1) protocol.Expected {
 	return protocol.Expected{
+		SchemaVersion: 2,
 		Workflow: protocol.WorkflowIdentity{
 			ID:           metadata.WorkflowID,
 			Revision:     metadata.WorkflowRevision,

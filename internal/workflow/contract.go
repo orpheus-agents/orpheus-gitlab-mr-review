@@ -66,6 +66,7 @@ func BuildSessionContract(input review.Input, options Options) (SessionContract,
 	artifactsPath := ".orpheus/reviews/" + input.DiffFingerprint
 	helperSHA256 := helperDigest()
 	metadata := newMetadata(input, options.WorkflowID, options.GitLabHost, artifactsPath, revision, helperSHA256)
+	metadata.Language = options.Language
 	if !options.Notes.Empty() {
 		metadata.Notes = new(options.Notes)
 	}
@@ -312,5 +313,5 @@ func agentInstructions(options Options) string {
 	if options.Language == "" {
 		return options.Instructions
 	}
-	return options.Instructions + "\n\nReview output language: " + options.Language + ". Use this language for the final response, finding titles and bodies, recommendations, resolution explanations and recurrence comments. Keep protocol field names, enum values and markers unchanged.\n"
+	return options.Instructions + "\n\nReview output language: " + options.Language + ". Use this language for the final response, finding titles and bodies, blocked check summaries, recommendations, resolution explanations and recurrence comments. Keep protocol field names, enum values and markers unchanged.\n"
 }

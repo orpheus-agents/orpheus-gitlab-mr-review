@@ -149,7 +149,17 @@ A result is publishable only when:
 - no pending finding remains.
 
 The envelope contains a bounded zlib-compressed, base64-encoded JSON bundle with confirmed findings,
-recommendations, and resolution intents. Unknown versions and incomplete output fail closed.
+recommendations, and resolution intents. New sessions use artifact and bundle version 2 inside
+the v1 envelope. The saved version selects the decoder. Version 1 accepts only complete reviews.
+
+An explicit required check in `blocked/` makes the review partial. Any drafts in `findings/`
+still fail packing. Each check has a unique ID and an optional public line of up to 512 UTF-8
+bytes. Invalid descriptions use a localized fallback. Partial reviews publish confirmed findings
+and a warning listing up to ten checks, without recommendations, thread resolutions or success
+templates. The warning and fallback use the saved workflow language. Russian applies to
+`ru`, `ru-*` and `Russian` (case-insensitive), English to all other values. These built-in
+messages are independent of the language the agent uses for its summaries.
+Unknown versions and incomplete output fail closed.
 
 ### 3.6 GitLab publication
 
@@ -160,9 +170,9 @@ The publisher creates inline discussions, falls back to regular notes for confir
 publishes recommendations, applies bot-owned resolutions, writes a completion note, and removes only
 the bot reviewer.
 
-Every finding, recommendation, resolution, completion, error and skip mutation has a deterministic hidden
+Every finding, recommendation, resolution, completion, partial result, error and skip mutation has a deterministic hidden
 marker. The connector checks markers before a mutation and after an uncertain response. Reviewer
-removal occurs only after a completion, error or skip marker is confirmed. Skip markers bind to the
+removal occurs only after a completion, partial result, error or skip marker is confirmed. Skip markers bind to the
 reviewer assignment rather than the changing review fingerprint, so unrelated human activity cannot
 restart a skipped request or duplicate its note while reviewer removal is pending.
 
@@ -281,7 +291,7 @@ overlapping instances are unsupported.
 3. A lifecycle retry does not create another analysis for an existing Session.
 4. Only validated `after_run` output can reach GitLab.
 5. GitLab mutations are idempotent or verified from current GitLab state.
-6. Reviewer removal requires a confirmed completion, error or skip marker, except when discarding a stale
+6. Reviewer removal requires a confirmed completion, partial result, error or skip marker, except when discarding a stale
    review request.
 7. Human reviewers and discussions not owned by the bot are not modified.
 8. Process restart does not cancel an active Orpheus Run.

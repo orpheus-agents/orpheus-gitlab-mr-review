@@ -64,6 +64,8 @@ inside this directory.
 
 ```text
 findings/          unfinished findings (must be empty at successful completion)
+blocked/           public summaries of required checks that could not be completed
+tmp/               private scratch files (ignored)
 confirmed/         findings to publish
 rejected/          rejected findings (not published)
 recommendations/   Markdown recommendations to publish
@@ -98,8 +100,20 @@ validation; they cannot be published as a successful partial result.
 
 After the initial analysis, verify every finding again against the pinned diff and surrounding code.
 Then atomically move it to `confirmed/` if the issue is valid, or to `rejected/` if it is not. Include
-the exact rejection reason. Leave blocked findings in `findings/`; this directory must be empty
-before successful completion.
+the exact rejection reason. Never leave a draft in `findings/` at successful completion.
+
+If you reviewed the pinned diff but a required check is impossible, continue all available
+checks. Pending CI alone is not a blocker. Write one `blocked/F-0003.md` per blocked check,
+even if there was no finding. Use the same filename pattern with an ID unique across
+`confirmed/`, `rejected/` and `blocked/`. Only after recording the check, move any related
+unverifiable draft to `tmp/`. Never use this for an unreadable diff or an unfinished review.
+
+Write one public plain-text line in the review language (UTF-8, at most 512 bytes, no front
+matter). Name the check and the obstacle without speculating about defects. Do not copy
+commands, logs, tool output, private data, secrets, URLs, mentions, HTML or control characters.
+Example: API compatibility could not be checked because the previous schema was unavailable.
+With blocked checks the connector publishes a warning and confirmed findings only. It omits
+recommendations and leaves previous discussions open.
 
 To associate a confirmed finding with the same issue in an earlier Orpheus review, include all
 four fields below. Copy the discussion ID, exact note ID and exact trailing marker from a note

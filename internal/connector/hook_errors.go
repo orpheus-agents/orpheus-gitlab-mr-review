@@ -36,11 +36,7 @@ func (d failureDetails) message(code string, session orpheus.Session) string {
 }
 
 func (d failureDetails) text(en, ru string) string {
-	lang := strings.ToLower(d.language)
-	if lang == "russian" || lang == "ru" || strings.HasPrefix(lang, "ru-") {
-		return ru
-	}
-	return en
+	return review.Localize(d.language, en, ru)
 }
 
 // Never interpolate hook output or upstream diagnostics into a review.

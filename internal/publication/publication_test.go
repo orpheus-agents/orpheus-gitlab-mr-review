@@ -356,3 +356,35 @@ func previousDiscussion(previous protocol.PreviousFinding, resolved bool, cause 
 		}},
 	}
 }
+
+func TestPartialPublicationRecoversAfterUncertainResponse(t *testing.T) {
+	input, client := publicationFixture(t)
+	bundle := publicationBundle(input, []protocol.Finding{publicationFinding(nil)})
+	bundle.Stage = protocol.StagePartial
+	bundle.Blocked = protocol.BlockedChecks{{ID: "F-0002", Summary: "Схема недоступна."}, {ID: "F-0003"}}
+	bundle.Counts.Pending = 2
+	client.discussions = []gitlab.Discussion{previousDiscussion(previousFinding(), false, gitlab.ResolutionCauseNone)}
+	client.createNoteAccepted = true
+	client.createNoteErr = errors.New("response lost")
+	client.removeErr = errors.New("removal failed")
+	p := New(zaptest.NewLogger(t), client, "https://gitlab.example.test")
+	require.Error(t, p.Publish(t.Context(), input, bundle, Options{Language: "Russian", Success: "CUSTOM"}))
+	body := client.discussions[len(client.discussions)-1].Notes[0].Body
+	require.Contains(t, body, "Ревью неполное.")
+	require.Contains(t, body, "Подтверждённых замечаний — 1.")
+	require.Contains(t, body, "Схема недоступна.")
+	require.NotContains(t, body, "CUSTOM")
+	require.Equal(t, PartialMarker(input.ReviewFingerprint), trailingMarker(body))
+	require.False(t, client.removedReviewer)
+	client.removeErr = nil
+	p = New(zaptest.NewLogger(t), client, "https://gitlab.example.test")
+	finalized, err := p.Finalize(t.Context(), input)
+	require.NoError(t, err)
+	require.True(t, finalized)
+	require.True(t, client.removedReviewer)
+	require.NoError(t, p.PublishError(t.Context(), input, Failure{Code: "run_failed"}))
+	require.NoError(t, p.Publish(t.Context(), input, publicationBundle(input, nil)))
+	require.Equal(t, 1, client.createdNotes)
+	require.Equal(t, 1, client.createdThreads)
+	require.Empty(t, client.resolutionUpdates)
+}

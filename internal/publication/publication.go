@@ -66,7 +66,7 @@ func New(logger *zap.Logger, client Client, gitLabHost string, webBaseURL ...str
 	return p
 }
 
-func (p *Publisher) Publish(ctx context.Context, input review.Input, bundle protocol.Bundle, notes ...review.NoteTemplates) error {
+func (p *Publisher) Publish(ctx context.Context, input review.Input, bundle protocol.Bundle, notes ...Options) error {
 	if p.client == nil {
 		return permanent("publisher_not_configured", errors.New("GitLab publication client is missing"))
 	}
@@ -81,11 +81,7 @@ func (p *Publisher) Publish(ctx context.Context, input review.Input, bundle prot
 		return classify("list_discussions", err)
 	}
 	completionMarker := CompletionMarker(bundle.Review.ReviewFingerprint)
-	if hasOwnedMarker(discussions, input.Reviewer.ID, completionMarker) {
-		return p.removeReviewer(ctx, input)
-	}
-	if hasOwnedMarker(discussions, input.Reviewer.ID, ErrorMarker(input.ReviewFingerprint)) ||
-		hasOwnedMarker(discussions, input.Reviewer.ID, SkippedMarker(review.AssignmentKey(input))) {
+	if hasTerminalMarker(discussions, input) {
 		return p.removeReviewer(ctx, input)
 	}
 	diffs, err := p.client.ListMergeRequestDiffs(ctx, projectID, iid)
@@ -113,8 +109,15 @@ func (p *Publisher) Publish(ctx context.Context, input review.Input, bundle prot
 	}
 
 	completionBody := completionBody(len(bundle.Confirmed), completionMarker)
-	if len(notes) > 0 && notes[0].Success != "" {
-		rendered, err := review.RenderNote(notes[0].Success, review.NoteData{FindingsCount: len(bundle.Confirmed)})
+	var options Options
+	if len(notes) > 0 {
+		options = notes[0]
+	}
+	if bundle.Stage == protocol.StagePartial {
+		completionMarker = PartialMarker(input.ReviewFingerprint)
+		completionBody = partialBody(bundle, options.Language) + "\n\n" + completionMarker
+	} else if options.Success != "" {
+		rendered, err := review.RenderNote(options.Success, review.NoteData{FindingsCount: len(bundle.Confirmed)})
 		if err != nil {
 			return permanent("invalid_success_note", err)
 		}
@@ -130,6 +133,8 @@ func (p *Publisher) Publish(ctx context.Context, input review.Input, bundle prot
 
 	p.logger.Info("published GitLab review",
 		zap.String("merge_request_key", input.MRKey),
+		zap.String("stage", bundle.Stage),
+		zap.Int("counts.pending", bundle.Counts.Pending),
 		zap.Int("confirmed_findings", len(bundle.Confirmed)),
 		zap.Int("recommendations", len(bundle.Recommendations)),
 		zap.Int("resolutions", len(bundle.Resolutions)),

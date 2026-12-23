@@ -8,6 +8,7 @@ import (
 
 	"github.com/orpheus-agents/orpheus-gitlab-mr-review/internal/gitlab"
 	"github.com/orpheus-agents/orpheus-gitlab-mr-review/internal/protocol"
+	"github.com/orpheus-agents/orpheus-gitlab-mr-review/internal/review"
 )
 
 func FindingMarker(diffFingerprint string, finding protocol.Finding) string {
@@ -26,6 +27,17 @@ func FindingMarker(diffFingerprint string, finding protocol.Finding) string {
 
 func RecommendationMarker(diffFingerprint string, recommendation protocol.Recommendation) string {
 	return "<!-- orpheus-review-recommendation:" + markerHash(diffFingerprint+"\x00"+recommendation.Name+"\x00"+normalize(recommendation.Body)) + " -->"
+}
+
+func PartialMarker(reviewFingerprint string) string {
+	return "<!-- orpheus-review-partial:" + reviewFingerprint + " -->"
+}
+
+func hasTerminalMarker(discussions []gitlab.Discussion, input review.Input) bool {
+	return hasOwnedMarker(discussions, input.Reviewer.ID, CompletionMarker(input.ReviewFingerprint)) ||
+		hasOwnedMarker(discussions, input.Reviewer.ID, PartialMarker(input.ReviewFingerprint)) ||
+		hasOwnedMarker(discussions, input.Reviewer.ID, ErrorMarker(input.ReviewFingerprint)) ||
+		hasOwnedMarker(discussions, input.Reviewer.ID, SkippedMarker(review.AssignmentKey(input)))
 }
 
 func CompletionMarker(reviewFingerprint string) string {
