@@ -14,6 +14,12 @@ def http_error(status):
     return 1
 
 
+def interrupted(reason):
+    return reason in ("Connection reset by peer", "Recv failure: Connection reset by peer") or bool(
+        re.match(r"HTTP/2 stream [0-9]+ (?:was not closed cleanly|reset by peer)\b", reason)
+    )
+
+
 def diagnostic(line, ref):
     if ref and line == f"fatal: couldn't find remote ref {ref}":
         return 13
@@ -34,7 +40,7 @@ def diagnostic(line, ref):
             return 15
         if reason.startswith("Failed to connect to "):
             return 15 if reason.lower().endswith(("timed out", "timeout was reached")) else 11
-        if reason in ("Connection reset by peer", "Recv failure: Connection reset by peer"):
+        if interrupted(reason):
             return 16
         if re.fullmatch(r"end of response with [0-9]+ bytes? missing", reason):
             return 16
@@ -48,7 +54,7 @@ def diagnostic(line, ref):
     if rpc:
         if rpc[1] and rpc[1] != "200":
             return http_error(rpc[1])
-        if rpc[2] == "56" and rpc[3] in ("Recv failure: Connection reset by peer", "Connection reset by peer"):
+        if rpc[2] in ("56", "92") and interrupted(rpc[3] or ""):
             return 16
         return {"18": 16, "28": 15, "60": 18}.get(rpc[2], 1)
     return None
