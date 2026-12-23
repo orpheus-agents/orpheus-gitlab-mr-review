@@ -1,11 +1,16 @@
 package workflow
 
 import (
+	"context"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 )
@@ -39,6 +44,10 @@ func TestBeforeRunGitFailures(t *testing.T) {
 		{"bad gateway", "fetch", rpc + "HTTP 502 curl 22 The requested URL returned error: 502", 17},
 		{"gateway timeout", "clone", access + "The requested URL returned error: 504", 17},
 		{"git_tls_failed", "clone", access + "SSL certificate problem: certificate has expired", 18},
+		{"GnuTLS", "clone", access + "server certificate verification failed. CAfile: none CRLfile: none", 18},
+		{"low speed", "clone", access + "Operation too slow. Less than 1 bytes/sec transferred the last 1 seconds", 15},
+		{"connect timeout", "clone", access + "Failed to connect to test port 443: Timeout was reached", 15},
+		{"credential challenge", "clone", "fatal: could not read Password for 'https://test': terminal prompts disabled", 12},
 		{"curl TLS", "clone", rpc + "curl 60 SSL peer certificate", 18},
 		{"http boundary", "clone", access + "The requested URL returned error: 5030", 1},
 		{"curl boundary", "clone", rpc + "curl 280 bad", 1},
@@ -80,6 +89,54 @@ fi
 				require.NoError(t, err)
 				require.Equal(t, tc.command, strings.TrimSpace(string(log)))
 			}
+		})
+	}
+}
+
+// Exercise Git's diagnostic formats at both phases of the HTTP transport.
+func TestGitTransferHTTP(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	runGit(t, dir, "init", "-b", "main")
+	runGit(t, dir, "-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", "commit", "--allow-empty", "-m", "base")
+	advertised := runGit(t, dir, "upload-pack", "--stateless-rpc", "--advertise-refs", ".")
+	for _, tc := range []struct {
+		name         string
+		status, exit int
+		rpc          bool
+	}{
+		{"challenge", 401, 12, false}, {"denied", 403, 12, false}, {"unavailable", 503, 17, false},
+		{"short advertisement", 200, 16, false}, {"RPC unavailable", 503, 17, true}, {"short RPC", 200, 16, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if tc.rpc && r.Method == http.MethodGet {
+					w.Header().Set("Content-Type", "application/x-git-upload-pack-advertisement")
+					_, _ = io.WriteString(w, "001e# service=git-upload-pack\n0000"+advertised)
+					return
+				}
+				switch tc.status {
+				case 401:
+					w.Header().Set("WWW-Authenticate", `Basic realm="test"`)
+				case 200:
+					w.Header().Set("Content-Length", "100")
+				}
+				w.WriteHeader(tc.status)
+				if tc.status == 200 {
+					_, _ = io.WriteString(w, "abc")
+				}
+			}))
+			defer server.Close()
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
+			cmd := exec.CommandContext(ctx, "python3", "-I", "-", "clone", "--no-checkout", "--", server.URL+"/repo.git", ".")
+			cmd.Stdin = strings.NewReader(gitTransfer)
+			cmd.Dir = t.TempDir()
+			cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + t.TempDir(), "GIT_CONFIG_NOSYSTEM=1", "GIT_TERMINAL_PROMPT=0", "GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=credential.helper", "GIT_CONFIG_VALUE_0="}
+			output, err := cmd.CombinedOutput()
+			var exit *exec.ExitError
+			require.ErrorAs(t, err, &exit)
+			require.Equal(t, tc.exit, exit.ExitCode(), string(output))
 		})
 	}
 }

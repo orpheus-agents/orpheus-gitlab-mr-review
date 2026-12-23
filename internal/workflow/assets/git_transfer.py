@@ -19,6 +19,8 @@ def diagnostic(line, ref):
         return 13
     if line.startswith("fatal: Authentication failed for '"):
         return 12
+    if re.fullmatch(r"fatal: could not read (?:Username|Password) for '.*': terminal prompts disabled", line):
+        return 12
     # Match the transport diagnostic, never a URL, ref or remote: message.
     match = re.fullmatch(r"fatal: unable to access '.*': (.+)", line)
     if match:
@@ -28,13 +30,15 @@ def diagnostic(line, ref):
             return http_error(status[1])
         if reason.startswith("Could not resolve host:"):
             return 10
-        if reason.startswith(("Connection timed out", "Operation timed out")):
+        if reason.startswith(("Connection timed out", "Operation timed out", "Operation too slow.", "Timeout was reached")):
             return 15
         if reason.startswith("Failed to connect to "):
-            return 15 if "timed out" in reason.lower() else 11
+            return 15 if reason.lower().endswith(("timed out", "timeout was reached")) else 11
         if reason in ("Connection reset by peer", "Recv failure: Connection reset by peer"):
             return 16
-        if reason.startswith("SSL certificate problem:"):
+        if re.fullmatch(r"transfer closed with (?:[0-9]+ bytes? remaining to read|outstanding read data remaining)", reason):
+            return 16
+        if reason.startswith(("SSL certificate problem:", "server certificate verification failed")):
             return 18
         return 1
 

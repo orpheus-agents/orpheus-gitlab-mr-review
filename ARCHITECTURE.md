@@ -196,6 +196,9 @@ An earlier agent failure or cancellation takes precedence. Session links require
 `{{ .SessionURL }}` in the failure template.
 The connector confirms the error marker before removing its reviewer.
 
+When changing Git error handling, exercise noninteractive Git against local HTTP fixtures at ref
+discovery and fetch RPC. Cover both GnuTLS and OpenSSL certificate diagnostics in the script tests.
+
 A failed, cancelled, or invalid Run is not analyzed again unless GitLab contains a new explicit
 reviewer assignment.
 
