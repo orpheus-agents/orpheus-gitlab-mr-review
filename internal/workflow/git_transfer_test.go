@@ -251,7 +251,7 @@ func TestBeforeRunGitRetries(t *testing.T) {
 		{"late-residue", "clone sleep-2", 10},
 		{"changed", "clone fetch ref sleep-2 ref rev-parse", 14},
 		{"cancel", "clone sleep-2", -1},
-		{"sleep-failed", "clone sleep-2", 1},
+		{"sleep-failed", "clone sleep-2", 10},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -287,7 +287,7 @@ echo "sleep-$1" >> "$TRACE"
 case "$SCENARIO" in
   late-residue) echo keep > .partial ;;
   cancel) kill -TERM "$HOOK_PID" ;;
-  sleep-failed) exit 10 ;;
+  sleep-failed) echo sleep-output; echo sleep-error >&2; exit 17 ;;
 esac
 `
 			require.NoError(t, os.WriteFile(filepath.Join(bin, "git"), []byte(git), 0700))
@@ -318,6 +318,7 @@ esac
 				require.Contains(t, stderr.String(), "before_run: retry git clone 2/3 in 2s\n")
 				require.Contains(t, stderr.String(), "before_run: retry git fetch 3/3 in 5s\n")
 			}
+			require.NotContains(t, stderr.String(), "sleep-error")
 			require.Equal(t, tc.name == "exhausted", strings.Contains(stderr.String(), "before_run: exhausted git"))
 		})
 	}

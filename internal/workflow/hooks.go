@@ -54,7 +54,8 @@ git_transfer() {
     esac
     can_retry_transfer "$1" || return "$failure"
     echo "before_run: retry git $1 $((attempt + 1))/3 in ${delay}s" >&2
-    sleep "$delay" || return 1
+    # A surviving sleep must not hold the hook runner's capture pipe open.
+    sleep "$delay" >/dev/null 2>&1 || return "$failure"
     can_retry_transfer "$1" || return "$failure"
   done
 }
