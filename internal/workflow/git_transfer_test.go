@@ -65,6 +65,7 @@ func TestBeforeRunGitFailures(t *testing.T) {
 		{"connection reset", "fetch", access + "Recv failure: Connection reset by peer", 16},
 		{"git_service_unavailable", "clone", access + "The requested URL returned error: 503", 17},
 		{"RPC connection timeout", "ref", rpc + "curl 28 Failed to connect to example.test port 443", 15},
+		{"RPC timeout with generic suffix", "ref", rpc + "curl 28 Failed to connect to example.test port 443 after 75000 ms: Couldn't connect to server", 15},
 		{"RPC timeout vs refusal", "ref", rpc + "curl 28 Failed to connect to example.test port 443: Connection refused", 1},
 		{"RPC connection vs operation timeout", "ref", rpc + "curl 7 Operation timed out after 5000 milliseconds", 1},
 		{"RPC connect timed out", "ref", rpc + "curl 7 Failed to connect to example.test port 443: Connection timed out", 15},

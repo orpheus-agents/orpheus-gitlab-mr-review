@@ -198,7 +198,9 @@ The connector confirms the error marker before removing its reviewer.
 
 Ref discovery and fetch RPC share the same allowlist of transport diagnostics. The RPC message
 also supplies curl and sometimes HTTP codes. Unknown or conflicting evidence gets a generic
-stage description. Test TLS handshake timeouts separately from certificate errors.
+stage description. A generic connection failure (including `Couldn't connect to server`)
+leaves curl 28 as the timeout cause. An explicit refusal conflicts with curl 28 and gets
+the generic description. Test TLS handshake timeouts separately from certificate errors.
 
 When changing Git error handling, exercise noninteractive Git against local HTTP fixtures at ref
 discovery and fetch RPC. Cover TCP resets, HTTP/2 stream resets and certificate diagnostics from

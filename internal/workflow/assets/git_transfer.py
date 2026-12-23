@@ -60,7 +60,7 @@ def diagnostic(line, ref, statuses):
         return 1
     # A generic failure to connect gives no cause. An explicit refusal
     # contradicts curl 28, just as an operation timeout contradicts curl 7.
-    if curl == "28" and detail == 11 and ": " not in message:
+    if curl == "28" and detail == 11 and message.partition(": ")[2] in ("", "Couldn't connect to server"):
         return 15
     if curl == "7" and detail == 15 and message.startswith("Failed to connect to "):
         return 15
