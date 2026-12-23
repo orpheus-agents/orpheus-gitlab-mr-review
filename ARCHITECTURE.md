@@ -198,7 +198,8 @@ The connector confirms the error marker before removing its reviewer.
 
 When changing Git error handling, exercise noninteractive Git against local HTTP fixtures at ref
 discovery and fetch RPC. Cover TCP resets, HTTP/2 stream resets and certificate diagnostics from
-both GnuTLS and OpenSSL in the script tests.
+both GnuTLS and OpenSSL in the script tests. Check that a transport diagnostic survives SIGPIPE
+from a closed helper pipe while external termination still takes precedence.
 
 A failed, cancelled, or invalid Run is not analyzed again unless GitLab contains a new explicit
 reviewer assignment.

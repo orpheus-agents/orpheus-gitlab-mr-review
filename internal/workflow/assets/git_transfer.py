@@ -2,6 +2,7 @@
 
 import os
 import re
+import signal
 import subprocess
 import sys
 
@@ -19,6 +20,7 @@ def interrupted(reason):
         "Empty reply from server",
         "Connection reset by peer",
         "Recv failure: Connection reset by peer",
+        "Send failure: Connection reset by peer",
         "GnuTLS recv error (-110): The TLS connection was non-properly terminated.",
     ) or bool(
         re.match(r"HTTP/2 stream [0-9]+ (?:was not closed cleanly|reset by peer)\b", reason)
@@ -51,7 +53,11 @@ def diagnostic(line, ref):
             return 16
         if re.fullmatch(r"transfer closed with (?:[0-9]+ bytes? remaining to read|outstanding read data remaining)", reason):
             return 16
-        if reason.startswith(("SSL certificate problem:", "server certificate verification failed")):
+        if reason.startswith((
+            "SSL certificate problem:", "server certificate verification failed",
+            "SSL: no alternative certificate subject name matches target hostname",
+            "SSL: certificate subject name ",
+        )):
             return 18
         return 1
 
@@ -59,7 +65,7 @@ def diagnostic(line, ref):
     if rpc:
         if rpc[1] and rpc[1] != "200":
             return http_error(rpc[1])
-        if rpc[2] in ("56", "92") and interrupted(rpc[3] or ""):
+        if rpc[2] in ("55", "56", "92") and interrupted(rpc[3] or ""):
             return 16
         return {"18": 16, "28": 15, "52": 16, "60": 18}.get(rpc[2], 1)
     return None
@@ -80,6 +86,9 @@ def main(args):
     if git.returncode == 0:
         return 0
     if git.returncode < 0:
+        # A failed HTTP helper can close its pipe while Git is still writing.
+        if git.returncode == -signal.SIGPIPE and len(reasons) == 1 and 1 not in reasons:
+            return reasons.pop()
         return 128 - git.returncode
     return reasons.pop() if len(reasons) == 1 else 1
 

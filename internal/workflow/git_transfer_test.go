@@ -48,6 +48,15 @@ func TestBeforeRunGitFailures(t *testing.T) {
 		{"RPC empty response", "ref", rpc + "curl 52 Empty reply from server", 16},
 		{"empty response", "clone", access + "Empty reply from server", 16},
 		{"TLS interrupted", "ref", rpc + "curl 56 GnuTLS recv error (-110): The TLS connection was non-properly terminated.", 16},
+		{"RPC send reset", "ref", rpc + "curl 55 Send failure: Connection reset by peer", 16},
+		{"send reset", "clone", access + "Send failure: Connection reset by peer", 16},
+		{"other send error", "clone", rpc + "curl 55 Other send error", 1},
+		{"helper pipe closed", "pipe", rpc + "curl 52 Empty reply from server", 16},
+		{"unknown pipe", "pipe", "unknown", 141},
+		{"ambiguous pipe", "pipe", rpc + "curl 52 Empty reply from server\n" + rpc + "curl 28 Operation timed out", 141},
+		{"cancelled", "term", rpc + "curl 52 Empty reply from server", 143},
+		{"OpenSSL hostname", "clone", access + "SSL: no alternative certificate subject name matches target hostname 'git.test'", 18},
+		{"GnuTLS hostname", "clone", access + "SSL: certificate subject name (wrong.test) does not match target hostname 'git.test'", 18},
 		{"RPC reset", "clone", rpc + "curl 56 Recv failure: Connection reset by peer", 16},
 		{"unrelated curl 56", "clone", rpc + "curl 56 Proxy CONNECT aborted", 1},
 		{"connection reset", "fetch", access + "Recv failure: Connection reset by peer", 16},
@@ -72,11 +81,14 @@ func TestBeforeRunGitFailures(t *testing.T) {
 			dir := t.TempDir()
 			script := `#!/bin/sh
 op=$1
+case "$FAIL" in pipe|term) op=$FAIL;; esac
 case "$*" in *+refs/*) op=ref;; esac
 if [ "$op" = "$FAIL" ]; then
   echo "$op" >> "$CALLS"
   echo "$DIAG" >&2
   case "$op" in
+   pipe) kill -PIPE $$;;
+   term) kill -TERM $$;;
    clone|fetch|ref) test "$LC_ALL" = C || exit 99; exit 128;;
    *) exit 10;;
   esac
