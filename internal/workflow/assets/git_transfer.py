@@ -36,6 +36,8 @@ def diagnostic(line, ref):
             return 15 if reason.lower().endswith(("timed out", "timeout was reached")) else 11
         if reason in ("Connection reset by peer", "Recv failure: Connection reset by peer"):
             return 16
+        if re.fullmatch(r"end of response with [0-9]+ bytes? missing", reason):
+            return 16
         if re.fullmatch(r"transfer closed with (?:[0-9]+ bytes? remaining to read|outstanding read data remaining)", reason):
             return 16
         if reason.startswith(("SSL certificate problem:", "server certificate verification failed")):
@@ -54,7 +56,7 @@ def main(args):
     ref = args[-1][1:].split(":", 1)[0] if args[-1].startswith("+refs/") else None
     reasons = set()
     with subprocess.Popen(
-        ["git", *args], env=dict(os.environ, LC_ALL="C"),
+        ["git", *args], env=dict(os.environ, LC_ALL="C", GIT_TERMINAL_PROMPT="0"),
         stdout=sys.stderr, stderr=subprocess.PIPE,
     ) as git:
         for line in git.stderr:

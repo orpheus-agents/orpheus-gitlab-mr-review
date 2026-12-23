@@ -39,6 +39,8 @@ func TestBeforeRunGitFailures(t *testing.T) {
 		{"operation timeout", "clone", access + "Operation timed out after 5000 milliseconds", 15},
 		{"curl timeout", "clone", rpc + "curl 28 Operation timed out", 15},
 		{"git_transfer_interrupted", "ref", rpc + "curl 18 transfer closed with outstanding read data remaining\nfatal: early EOF", 16},
+		{"truncated response", "clone", access + "end of response with 97 bytes missing", 16},
+		{"truncated transfer", "clone", access + "transfer closed with 52 bytes remaining to read", 16},
 		{"connection reset", "fetch", access + "Recv failure: Connection reset by peer", 16},
 		{"git_service_unavailable", "clone", access + "The requested URL returned error: 503", 17},
 		{"bad gateway", "fetch", rpc + "HTTP 502 curl 22 The requested URL returned error: 502", 17},
@@ -132,7 +134,7 @@ func TestGitTransferHTTP(t *testing.T) {
 			cmd := exec.CommandContext(ctx, "python3", "-I", "-", "clone", "--no-checkout", "--", server.URL+"/repo.git", ".")
 			cmd.Stdin = strings.NewReader(gitTransfer)
 			cmd.Dir = t.TempDir()
-			cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + t.TempDir(), "GIT_CONFIG_NOSYSTEM=1", "GIT_TERMINAL_PROMPT=0", "GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=credential.helper", "GIT_CONFIG_VALUE_0="}
+			cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + t.TempDir(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=credential.helper", "GIT_CONFIG_VALUE_0="}
 			output, err := cmd.CombinedOutput()
 			var exit *exec.ExitError
 			require.ErrorAs(t, err, &exit)
