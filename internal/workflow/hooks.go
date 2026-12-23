@@ -25,10 +25,39 @@ for command_name in git python3 base64 gzip sha256sum; do
   }
 done
 
-git_transfer() {
+git_transfer_once() {
   python3 -I - "$@" <<'ORPHEUS_GIT_TRANSFER'
 %s
 ORPHEUS_GIT_TRANSFER
+}
+
+can_retry_transfer() {
+  [ "$1" != clone ] || python3 -I -c 'import os, sys; sys.exit(bool(os.listdir(".")))'
+}
+
+# Keep the retry loop in the hook process so stopping the hook stops retries.
+git_transfer() {
+  for attempt in 1 2 3; do
+    git_transfer_once "$@" && return 0
+    failure=$?
+    case "$failure" in
+      10|11|15|16|17) ;;
+      *) return "$failure" ;;
+    esac
+    case "$attempt" in
+      1) delay=2 ;;
+      2) delay=5 ;;
+      3)
+        echo "before_run: exhausted git $1 3/3" >&2
+        return "$failure"
+        ;;
+    esac
+    can_retry_transfer "$1" || return "$failure"
+    echo "before_run: retry git $1 $((attempt + 1))/3 in ${delay}s" >&2
+    # A surviving sleep must not hold the hook runner's capture pipe open.
+    sleep "$delay" >/dev/null 2>&1 || return "$failure"
+    can_retry_transfer "$1" || return "$failure"
+  done
 }
 
 if [ ! -d .git ]; then
