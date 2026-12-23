@@ -23,7 +23,8 @@ def interrupted(reason):
         "Send failure: Connection reset by peer",
         "GnuTLS recv error (-110): The TLS connection was non-properly terminated.",
     ) or bool(
-        re.match(r"HTTP/2 stream [0-9]+ (?:was not closed cleanly|reset by peer)\b", reason)
+        re.fullmatch(r"(?:OpenSSL|LibreSSL) SSL_(?:read|write): Connection reset by peer(?:, errno [0-9]+)?", reason)
+        or re.match(r"HTTP/2 stream [0-9]+ (?:was not closed cleanly|reset by peer)\b", reason)
     )
 
 
