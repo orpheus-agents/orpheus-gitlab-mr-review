@@ -65,9 +65,15 @@ func TestBeforeRunGitFailures(t *testing.T) {
 		{"connection reset", "fetch", access + "Recv failure: Connection reset by peer", 16},
 		{"git_service_unavailable", "clone", access + "The requested URL returned error: 503", 17},
 		{"RPC connection timeout", "ref", rpc + "curl 28 Failed to connect to example.test port 443", 15},
+		{"RPC timeout vs refusal", "ref", rpc + "curl 28 Failed to connect to example.test port 443: Connection refused", 1},
+		{"RPC connection vs operation timeout", "ref", rpc + "curl 7 Operation timed out after 5000 milliseconds", 1},
+		{"RPC connect timed out", "ref", rpc + "curl 7 Failed to connect to example.test port 443: Connection timed out", 15},
 		{"RPC connection failed", "ref", rpc + "curl 7 Failed to connect to example.test: Connection refused", 11},
 		{"RPC DNS", "ref", rpc + "curl 6 Could not resolve host: example.test", 10},
 		{"RPC conflict", "ref", rpc + "HTTP 503 curl 28 Operation too slow. Less than 1 bytes/sec transferred the last 1 seconds", 1},
+		{"RPC conflicting gateway statuses", "ref", rpc + "HTTP 502 curl 22 The requested URL returned error: 503", 1},
+		{"RPC conflicting access statuses", "ref", rpc + "HTTP 401 curl 22 The requested URL returned error: 403", 1},
+		{"conflicting responses", "ref", access + "The requested URL returned error: 502\n" + rpc + "HTTP 503 curl 22 The requested URL returned error: 503", 1},
 		{"RPC contradictory status", "ref", rpc + "HTTP 503 curl 22 The requested URL returned error: 403", 1},
 		{"bad gateway", "fetch", rpc + "HTTP 502 curl 22 The requested URL returned error: 502", 17},
 		{"gateway timeout", "clone", access + "The requested URL returned error: 504", 17},
@@ -195,4 +201,27 @@ func TestGitTransferHTTP(t *testing.T) {
 			require.Equal(t, tc.exit, exit.ExitCode(), string(output))
 		})
 	}
+}
+
+func TestGitTransferDoesNotWaitForHelperStderr(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	// A background credential helper holds stderr until the test directory is removed.
+	script := `#!/bin/sh
+(n=0; while [ -d "$HELPER_DIR" ] && [ "$n" -lt 100 ]; do sleep 0.1; n=$((n+1)); done) </dev/null >/dev/null &
+echo "fatal: Authentication failed for 'https://example.test/'" >&2
+exit 128
+`
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "git"), []byte(script), 0700))
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "python3", "-I", "-", "clone")
+	cmd.Dir = dir
+	cmd.Stdin = strings.NewReader(gitTransfer)
+	cmd.Env = append(os.Environ(), "PATH="+dir+string(os.PathListSeparator)+os.Getenv("PATH"), "HELPER_DIR="+dir)
+	output, err := cmd.CombinedOutput()
+	var exit *exec.ExitError
+	require.ErrorAs(t, err, &exit)
+	require.Equal(t, 12, exit.ExitCode(), string(output))
+	require.Contains(t, string(output), "Authentication failed")
 }
