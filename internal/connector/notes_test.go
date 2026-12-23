@@ -39,9 +39,9 @@ func TestFailedSessionUsesSavedNotesAfterWorkflowChanges(t *testing.T) {
 			reconciler := NewReconciler(zap.NewNop(), nil, client, func(review.Input) (workflow.SessionContract, error) {
 				t.Fatal("existing session must not create a new contract")
 				return workflow.SessionContract{}, nil
-			}, ReconcilerConfig{Publisher: publisher, NotesForProject: func(int64) review.NoteTemplates {
+			}, ReconcilerConfig{Publisher: publisher, OptionsForProject: func(int64) workflow.Options {
 				t.Fatal("accepted session must not use current workflow templates")
-				return review.NoteTemplates{}
+				return workflow.Options{}
 			}})
 			require.NoError(t, reconciler.Reconcile(t.Context(), input))
 			require.Equal(t, 1, publisher.errorCalls)
@@ -87,9 +87,9 @@ func TestBuildFailureUsesSelectedWorkflowFailureNote(t *testing.T) {
 	notes := review.NoteTemplates{Fail: "Environment could not be prepared"}
 	reconciler := NewReconciler(zap.NewNop(), nil, &orpheusMock{}, func(review.Input) (workflow.SessionContract, error) {
 		return workflow.SessionContract{}, errors.New("private build error")
-	}, ReconcilerConfig{Publisher: publisher, NotesForProject: func(projectID int64) review.NoteTemplates {
+	}, ReconcilerConfig{Publisher: publisher, OptionsForProject: func(projectID int64) workflow.Options {
 		require.Equal(t, input.MergeRequest.ProjectID, projectID)
-		return notes
+		return workflow.Options{Notes: notes}
 	}})
 	require.NoError(t, reconciler.Reconcile(t.Context(), input))
 	require.Equal(t, publication.Failure{Code: "invalid_session_contract", Notes: notes}, publisher.failure)

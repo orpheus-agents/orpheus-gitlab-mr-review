@@ -137,8 +137,10 @@ responses, finding titles and bodies, recommendations, resolution explanations a
 comments. Without `language`, the connector imposes no output language. Protocol field names, enum
 values and hidden markers stay unchanged. Default completion, failure and skip messages are English
 with ✅, ⚠️ and ⏭️ emoji. The failure note includes the public Orpheus error message or a safe
-application failure description, without a session link. `language` does not translate service
-messages or custom publication templates.
+application failure description, without a session link. For hook failures, the connector explains
+the cause in Russian for `Russian`, `ru` and `ru-*` (case-insensitive), and in English otherwise.
+The current workflow selects the reason language even after a routing change. Saved templates
+keep their original wording. If the workflow is gone, the reason defaults to English.
 
 ### Publication notes
 
@@ -161,7 +163,7 @@ Templates support fixed placeholders:
 | Placeholder | Value |
 | --- | --- |
 | `{{ .FindingsCount }}` | Number of confirmed findings in the successful review, including zero. |
-| `{{ .Reason }}` | Public Orpheus error message when available, otherwise an allowlisted application failure description. Markdown, HTML and mentions are escaped; raw application errors and hook output are never substituted. |
+| `{{ .Reason }}` | Safe hook failure description, public Orpheus error message or allowlisted application failure description. Markdown, HTML and mentions are escaped; raw application errors and hook output are never substituted. |
 | `{{ .SessionURL }}` | Public Orpheus session URL for a failure, or an empty string when unavailable. |
 
 Only these substitutions are supported; template functions, conditions and other expressions are

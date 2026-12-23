@@ -79,7 +79,10 @@ func New(cfg config.Config) (*App, error) {
 			return workflow.BuildSessionContract(input, definition.Options(contractOptions))
 		},
 		connector.ReconcilerConfig{
-			NotesForProject: workflows.NotesForProject,
+			OptionsForProject: func(projectID int64) workflow.Options {
+				definition, _ := workflows.Select(projectID)
+				return definition.Options(contractOptions)
+			},
 			MatchesWorkflow: func(projectID int64) bool { _, ok := workflows.Select(projectID); return ok },
 			WorkerCount:     cfg.ReconcileWorkerCount,
 			QueueCapacity:   cfg.ReconcileQueueCapacity,

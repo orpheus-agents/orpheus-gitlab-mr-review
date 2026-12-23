@@ -311,7 +311,32 @@ func TestEmbeddedHelperFailsClosedWithPendingFinding(t *testing.T) {
 	command := exec.Command("python3", helperPath, reviewDirectory)
 	output, err := command.Output()
 
-	require.Error(t, err)
+	var exit *exec.ExitError
+	require.ErrorAs(t, err, &exit)
+	require.Equal(t, 20, exit.ExitCode())
+	require.Empty(t, output)
+
+	require.NoError(t, os.Rename(filepath.Join(reviewDirectory, "findings", "F-0001.md"), filepath.Join(reviewDirectory, "confirmed", "F-0001.md")))
+	output, err = exec.Command("python3", helperPath, reviewDirectory).Output()
+	require.ErrorAs(t, err, &exit)
+	require.Equal(t, 21, exit.ExitCode())
+	require.Empty(t, output)
+
+	invalid := `---
+id: F-0001
+path: service.go
+line: 1
+severity: warning
+title: "bad\ud800"
+source: test
+---
+Body
+`
+	require.NoError(t, os.WriteFile(filepath.Join(reviewDirectory, "confirmed", "F-0001.md"), []byte(invalid), 0600))
+	output, err = exec.Command("python3", helperPath, reviewDirectory).Output()
+	require.ErrorAs(t, err, &exit)
+	require.Equal(t, 21, exit.ExitCode())
+	require.Contains(t, string(exit.Stderr), "invalid Unicode")
 	require.Empty(t, output)
 }
 

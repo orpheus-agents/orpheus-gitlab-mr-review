@@ -22,12 +22,16 @@ SEVERITIES = {"info", "warning", "error"}
 
 
 class InvalidArtifacts(Exception):
-    pass
+    exit_code = 21
 
 
-def fail(message):
+class PendingFindings(InvalidArtifacts):
+    exit_code = 20
+
+
+def fail(message, code=1):
     print(f"review-pack: {message}", file=sys.stderr)
-    return 2
+    return code
 
 
 def read_text(path, limit=MAX_ARTIFACT_BYTES):
@@ -62,6 +66,10 @@ def parse_scalar(value):
             raise InvalidArtifacts("invalid quoted front matter value") from error
         if not isinstance(parsed, str):
             raise InvalidArtifacts("front matter value must be a string")
+        try:
+            parsed.encode("utf-8")
+        except UnicodeEncodeError as error:
+            raise InvalidArtifacts("invalid Unicode in quoted front matter value") from error
         return parsed
     return value
 
@@ -257,7 +265,7 @@ def build_bundle(review_dir):
     contract = read_contract(review_dir)
     pending = list_files(review_dir / "findings")
     if pending:
-        raise InvalidArtifacts("pending findings must be empty")
+        raise PendingFindings("pending findings must be empty")
     confirmed = parse_findings(review_dir / "confirmed")
     rejected = parse_findings(review_dir / "rejected")
     identifiers = [item["id"] for item in confirmed + rejected]
@@ -311,7 +319,9 @@ def main():
         output = encode(build_bundle(review_dir))
         os.write(sys.stdout.fileno(), output)
         return 0
-    except (InvalidArtifacts, OSError) as error:
+    except InvalidArtifacts as error:
+        return fail(str(error), error.exit_code)
+    except OSError as error:
         return fail(str(error))
 
 

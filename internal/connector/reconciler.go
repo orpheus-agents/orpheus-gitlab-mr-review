@@ -8,7 +8,6 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"strings"
 	"sync"
 
 	"github.com/orpheus-agents/orpheus-gitlab-mr-review/internal/gitlab"
@@ -60,12 +59,12 @@ var (
 )
 
 type ReconcilerConfig struct {
-	NotesForProject func(projectID int64) review.NoteTemplates
-	MatchesWorkflow func(projectID int64) bool
-	WorkerCount     int
-	QueueCapacity   int
-	MaxConcurrent   int
-	Publisher       ReviewPublisher
+	OptionsForProject func(projectID int64) workflow.Options
+	MatchesWorkflow   func(projectID int64) bool
+	WorkerCount       int
+	QueueCapacity     int
+	MaxConcurrent     int
+	Publisher         ReviewPublisher
 }
 
 type LifecyclePhase string
@@ -103,25 +102,25 @@ func IsRetryable(err error) bool {
 // lifecycle decisions for fetched review inputs. Polling remains the watcher's
 // only responsibility.
 type Reconciler struct {
-	logger          *zap.Logger
-	gitlab          gitLabReviewSource
-	orpheus         orpheusAdapter
-	buildContract   SessionContractBuilder
-	publisher       ReviewPublisher
-	matchesWorkflow func(projectID int64) bool
-	notesForProject func(projectID int64) review.NoteTemplates
-	workerCount     int
-	maxConcurrent   int
-	queue           chan review.Snapshot
-	stateMu         sync.Mutex
-	stopping        bool
-	runCalled       bool
-	stopOnce        sync.Once
-	stop            chan struct{}
-	started         chan struct{}
-	done            chan struct{}
-	cancelMu        sync.Mutex
-	cancelRequests  context.CancelFunc
+	logger            *zap.Logger
+	gitlab            gitLabReviewSource
+	orpheus           orpheusAdapter
+	buildContract     SessionContractBuilder
+	publisher         ReviewPublisher
+	matchesWorkflow   func(projectID int64) bool
+	optionsForProject func(projectID int64) workflow.Options
+	workerCount       int
+	maxConcurrent     int
+	queue             chan review.Snapshot
+	stateMu           sync.Mutex
+	stopping          bool
+	runCalled         bool
+	stopOnce          sync.Once
+	stop              chan struct{}
+	started           chan struct{}
+	done              chan struct{}
+	cancelMu          sync.Mutex
+	cancelRequests    context.CancelFunc
 }
 
 func NewReconciler(
@@ -146,19 +145,19 @@ func NewReconciler(
 	}
 
 	return &Reconciler{
-		logger:          logger,
-		gitlab:          gitLabClient,
-		orpheus:         client,
-		buildContract:   buildContract,
-		publisher:       cfg.Publisher,
-		matchesWorkflow: cfg.MatchesWorkflow,
-		notesForProject: cfg.NotesForProject,
-		workerCount:     cfg.WorkerCount,
-		maxConcurrent:   cfg.MaxConcurrent,
-		queue:           make(chan review.Snapshot, cfg.QueueCapacity),
-		stop:            make(chan struct{}),
-		started:         make(chan struct{}),
-		done:            make(chan struct{}),
+		logger:            logger,
+		gitlab:            gitLabClient,
+		orpheus:           client,
+		buildContract:     buildContract,
+		publisher:         cfg.Publisher,
+		matchesWorkflow:   cfg.MatchesWorkflow,
+		optionsForProject: cfg.OptionsForProject,
+		workerCount:       cfg.WorkerCount,
+		maxConcurrent:     cfg.MaxConcurrent,
+		queue:             make(chan review.Snapshot, cfg.QueueCapacity),
+		stop:              make(chan struct{}),
+		started:           make(chan struct{}),
+		done:              make(chan struct{}),
 	}
 }
 
@@ -719,11 +718,11 @@ func (r *Reconciler) finishFailure(ctx context.Context, input review.Input, sess
 	if errors.As(err, &failure) {
 		code = failure.Code
 	}
-	notes, notesErr := r.failureNotes(ctx, input, session)
+	details, notesErr := r.failureDetails(ctx, input, session, code)
 	if notesErr != nil {
 		return notesErr
 	}
-	if publishErr := r.publisher.PublishError(ctx, input, publication.Failure{Code: code, Message: sessionFailureMessage(code, session), SessionID: session.ID, Notes: notes}); publishErr != nil {
+	if publishErr := r.publisher.PublishError(ctx, input, publication.Failure{Code: code, Message: details.message(code, session), SessionID: session.ID, Notes: details.notes}); publishErr != nil {
 		if errors.Is(publishErr, publication.ErrReviewInactive) {
 			return nil
 		}
@@ -736,27 +735,6 @@ func (r *Reconciler) finishFailure(ctx context.Context, input review.Input, sess
 		return publicationLifecycleError(publishErr)
 	}
 	return nil
-}
-
-// Only public Orpheus error messages may cross into publication. A completed
-// run's error must not hide a later validation or application failure.
-func sessionFailureMessage(code string, session orpheus.Session) string {
-	switch code {
-	case "run_failed", "run_cancelled":
-		if strings.TrimSpace(session.ErrorMessage) != "" {
-			return session.ErrorMessage
-		}
-		return session.AgentErrorMessage
-	case "agent_not_completed":
-		return session.AgentErrorMessage
-	case "after_run_failed":
-		for _, hook := range session.Hooks {
-			if hook.Name == "after_run" {
-				return hook.ErrorMessage
-			}
-		}
-	}
-	return ""
 }
 
 func (r *Reconciler) validateCompletedSession(ctx context.Context, input review.Input, session orpheus.Session) (protocol.Bundle, review.NoteTemplates, error) {
@@ -866,26 +844,37 @@ func ineligibilityReasons(reasons []review.IneligibilityReason) []string {
 	return values
 }
 
-func (r *Reconciler) failureNotes(ctx context.Context, input review.Input, session orpheus.Session) (review.NoteTemplates, error) {
+func (r *Reconciler) failureDetails(ctx context.Context, input review.Input, session orpheus.Session, code string) (failureDetails, error) {
+	var options workflow.Options
+	if r.optionsForProject != nil && (session.ID == "" || hookFailure(code, session)) {
+		options = r.optionsForProject(input.MergeRequest.ProjectID)
+	}
+	details := failureDetails{language: options.Language}
 	if session.ID == "" {
-		if r.notesForProject != nil {
-			return r.notesForProject(input.MergeRequest.ProjectID), nil
-		}
-		return review.NoteTemplates{}, nil
+		details.notes = options.Notes
+		return details, nil
 	}
 	raw, err := r.orpheus.FindMessageMetadata(ctx, session.ID, session.RunID, workflow.MessageExternalKey(input.ReviewFingerprint))
 	if err != nil {
 		if errors.Is(err, context.Canceled) {
-			return review.NoteTemplates{}, err
+			return details, err
 		}
 		if retryable(err) {
-			return review.NoteTemplates{}, lifecycleError(LifecyclePhaseRead, lifecycleCode(err), true, err)
+			return details, lifecycleError(LifecyclePhaseRead, lifecycleCode(err), true, err)
 		}
-		return review.NoteTemplates{}, nil
+		return details, nil
 	}
 	metadata, err := workflow.DecodeMetadata(raw)
-	if err != nil || workflow.ValidateMetadata(metadata, input) != nil || metadata.Notes == nil {
-		return review.NoteTemplates{}, nil
+	if err != nil || workflow.ValidateMetadata(metadata, input) != nil {
+		return details, nil
 	}
-	return *metadata.Notes, nil
+	if metadata.Notes != nil {
+		details.notes = *metadata.Notes
+	}
+	// A previous script may have passed through a tool's exit status verbatim.
+	if metadata.WorkflowID == options.WorkflowID {
+		revision, err := workflow.Revision(options)
+		details.current = err == nil && revision == metadata.WorkflowRevision
+	}
+	return details, nil
 }

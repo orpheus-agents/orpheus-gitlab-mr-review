@@ -343,7 +343,7 @@ func TestReconcilerPublishesSessionErrorMessages(t *testing.T) {
 		},
 		"hook error": {
 			session: orpheus.Session{Status: "completed", AgentStatus: "completed", Hooks: []orpheus.HookResult{{Name: "after_run", Status: "failed", ErrorMessage: "Hook execution failed", Output: "private hook output"}}},
-			message: "Hook execution failed",
+			message: "Could not collect the review results (after_run).",
 		},
 		"validation failure ignores session error": {
 			session: orpheus.Session{Status: "completed", AgentStatus: "completed", ErrorMessage: "Unrelated run error", AgentErrorMessage: "Unrelated agent error"},

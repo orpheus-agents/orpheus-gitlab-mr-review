@@ -123,6 +123,13 @@ func TestErrorPublicationShowsPublicMessageUsingDefaultTemplate(t *testing.T) {
 	require.True(t, client.removedReviewer)
 }
 
+func TestHookReasonKeepsSinglePeriod(t *testing.T) {
+	input, client := publicationFixture(t)
+	failure := Failure{Code: "run_failed", Message: "DNS could not resolve the Git server address."}
+	require.NoError(t, New(zap.NewNop(), client, "https://gitlab.example.test").PublishError(t.Context(), input, failure))
+	require.Equal(t, "⚠️ Automated review could not be completed: "+failure.Message+"\n\n"+ErrorMarker(input.ReviewFingerprint), client.discussions[0].Notes[0].Body)
+}
+
 func TestErrorPublicationExplainsApplicationFailure(t *testing.T) {
 	input, client := publicationFixture(t)
 	publisher := New(zap.NewNop(), client, "https://gitlab.example.test")

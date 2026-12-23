@@ -59,7 +59,10 @@ func (p *Publisher) PublishError(ctx context.Context, input review.Input, failur
 	reason = escapeFailureMessage(reason)
 	noteTemplate := failure.Notes.Fail
 	if noteTemplate == "" {
-		noteTemplate = "⚠️ Automated review could not be completed: {{ .Reason }}."
+		noteTemplate = "⚠️ Automated review could not be completed: {{ .Reason }}"
+		if !strings.HasSuffix(reason, ".") && !strings.HasSuffix(reason, "!") && !strings.HasSuffix(reason, "?") {
+			noteTemplate += "."
+		}
 	}
 	body, err := review.RenderNote(noteTemplate, review.NoteData{Reason: reason, SessionURL: p.sessionURL(failure.SessionID)})
 	if err != nil {

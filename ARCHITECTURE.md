@@ -189,8 +189,21 @@ A transient GitLab or Orpheus failure ends the current reconciliation tick. The 
 state and retries the lifecycle without starting another analysis.
 
 A permanent failure produces a short allowlisted GitLab note. Raw errors, hook output, payloads, and
-credentials are never published. When a valid Session ID exists, the note links to Orpheus Web UI.
+credentials stay out of hook failure notes. The connector uses the failed hook name and Orpheus
+error code. For `hook_failed` it interprets the exit code only if the saved workflow ID and revision
+match the active definition. Otherwise it reports the stage and exit code when available.
+An earlier agent failure or cancellation takes precedence. Session links require an explicit
+`{{ .SessionURL }}` in the failure template.
 The connector confirms the error marker before removing its reviewer.
+
+Ref discovery and fetch RPC share the same allowlist of transport diagnostics. The RPC message
+also supplies curl and sometimes HTTP codes. Unknown or conflicting evidence gets a generic
+stage description. Test TLS handshake timeouts separately from certificate errors.
+
+When changing Git error handling, exercise noninteractive Git against local HTTP fixtures at ref
+discovery and fetch RPC. Cover TCP resets, HTTP/2 stream resets and certificate diagnostics from
+both GnuTLS and OpenSSL in the script tests. Check that a transport diagnostic survives SIGPIPE
+from a closed helper pipe while external termination still takes precedence.
 
 A failed, cancelled, or invalid Run is not analyzed again unless GitLab contains a new explicit
 reviewer assignment.
@@ -242,7 +255,7 @@ overlapping instances are unsupported.
 - Only one connector process may be active for one GitLab installation and bot identity.
 - User workflow definitions reload only after a process restart. The base MR prompt and agent
   execution/artifact contract remain embedded; project review criteria come from workflows.
-- `language` is optional and affects agent-authored output only. Default service messages are English;
+- `language` is optional and controls agent output and hook failure reasons. Other default messages are English, and
   optional success/failure templates publish user-provided text without translation. The skip note
   remains a service default because no workflow matches that project.
 - Timeouts, workers, queue capacity and concurrency limits remain service settings shared by workflows.
