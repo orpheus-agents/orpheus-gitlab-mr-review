@@ -66,6 +66,7 @@ func BuildSessionContract(input review.Input, options Options) (SessionContract,
 	artifactsPath := ".orpheus/reviews/" + input.DiffFingerprint
 	helperSHA256 := helperDigest()
 	metadata := newMetadata(input, options.WorkflowID, options.GitLabHost, artifactsPath, revision, helperSHA256)
+	metadata.Language = options.Language
 	if !options.Notes.Empty() {
 		metadata.Notes = new(options.Notes)
 	}

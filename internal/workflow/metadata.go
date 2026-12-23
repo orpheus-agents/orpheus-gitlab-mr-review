@@ -10,6 +10,7 @@ const (
 )
 
 type MetadataV1 struct {
+	Language         string                `json:"language,omitempty"`
 	Notes            *review.NoteTemplates `json:"notes,omitempty"`
 	SchemaVersion    int                   `json:"schema_version"`
 	WorkflowID       string                `json:"workflow_id"`

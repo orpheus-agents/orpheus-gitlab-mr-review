@@ -11,7 +11,7 @@ import (
 
 var (
 	artifactID    = regexp.MustCompile(`^F-[0-9]{4,}$`)
-	unsafeSummary = regexp.MustCompile(`(?i)[\x40<>]|//|\b(?:www\.|[a-z][a-z0-9+.\-]*:\S)|\b[\w-]+\.[a-z]{2,}(?:\b|/)`)
+	unsafeSummary = regexp.MustCompile(`(?i)[@<>]|//|\b(?:www\.|[a-z][a-z0-9+.\-]*:[^\s\p{Z}])|\b[\w-]+\.[a-z]{2,}(?:\b|/)`)
 )
 
 func validID(id string, limit int) bool {

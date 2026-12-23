@@ -671,11 +671,7 @@ func (r *Reconciler) reconcileSession(ctx context.Context, input review.Input, s
 			r.logger.Info("validated Orpheus review bundle", fields...)
 			return nil
 		}
-		publicationOptions := publication.Options{Success: notes.Success}
-		if bundle.Stage == protocol.StagePartial && r.optionsForProject != nil {
-			publicationOptions.Language = r.optionsForProject(input.MergeRequest.ProjectID).Language
-		}
-		if err := r.publisher.Publish(ctx, input, bundle, publicationOptions); err != nil {
+		if err := r.publisher.Publish(ctx, input, bundle, notes); err != nil {
 			return r.finishFailure(ctx, input, session, publicationLifecycleError(err))
 		}
 		r.logger.Info("completed GitLab review publication", fields...)
@@ -743,9 +739,9 @@ func (r *Reconciler) finishFailure(ctx context.Context, input review.Input, sess
 	return nil
 }
 
-func (r *Reconciler) validateCompletedSession(ctx context.Context, input review.Input, session orpheus.Session) (protocol.Bundle, review.NoteTemplates, error) {
+func (r *Reconciler) validateCompletedSession(ctx context.Context, input review.Input, session orpheus.Session) (protocol.Bundle, publication.Options, error) {
 	if session.AgentStatus != "completed" {
-		return protocol.Bundle{}, review.NoteTemplates{}, lifecycleError(
+		return protocol.Bundle{}, publication.Options{}, lifecycleError(
 			LifecyclePhaseRead,
 			"agent_not_completed",
 			false,
@@ -759,18 +755,18 @@ func (r *Reconciler) validateCompletedSession(ctx context.Context, input review.
 			continue
 		}
 		if afterRun != nil {
-			return protocol.Bundle{}, review.NoteTemplates{}, lifecycleError(LifecyclePhaseRead, "multiple_after_run_results", false, errors.New("multiple after_run results"))
+			return protocol.Bundle{}, publication.Options{}, lifecycleError(LifecyclePhaseRead, "multiple_after_run_results", false, errors.New("multiple after_run results"))
 		}
 		afterRun = &session.Hooks[i]
 	}
 	if afterRun == nil {
-		return protocol.Bundle{}, review.NoteTemplates{}, lifecycleError(LifecyclePhaseRead, "after_run_missing", false, errors.New("after_run result is missing"))
+		return protocol.Bundle{}, publication.Options{}, lifecycleError(LifecyclePhaseRead, "after_run_missing", false, errors.New("after_run result is missing"))
 	}
 	if afterRun.Status != "completed" || afterRun.ExitCode == nil || *afterRun.ExitCode != 0 {
-		return protocol.Bundle{}, review.NoteTemplates{}, lifecycleError(LifecyclePhaseRead, "after_run_failed", false, fmt.Errorf("after_run status is %q", afterRun.Status))
+		return protocol.Bundle{}, publication.Options{}, lifecycleError(LifecyclePhaseRead, "after_run_failed", false, fmt.Errorf("after_run status is %q", afterRun.Status))
 	}
 	if afterRun.OutputCompleteness != "complete" || afterRun.TruncationReason != "" || afterRun.OutputType != "text" {
-		return protocol.Bundle{}, review.NoteTemplates{}, lifecycleError(LifecyclePhaseRead, "after_run_output_incomplete", false, errors.New("after_run output is not complete text"))
+		return protocol.Bundle{}, publication.Options{}, lifecycleError(LifecyclePhaseRead, "after_run_output_incomplete", false, errors.New("after_run output is not complete text"))
 	}
 
 	metadataRaw, err := r.orpheus.FindMessageMetadata(
@@ -780,23 +776,23 @@ func (r *Reconciler) validateCompletedSession(ctx context.Context, input review.
 		workflow.MessageExternalKey(input.ReviewFingerprint),
 	)
 	if err != nil {
-		return protocol.Bundle{}, review.NoteTemplates{}, lifecycleError(LifecyclePhaseRead, lifecycleCode(err), retryable(err), err)
+		return protocol.Bundle{}, publication.Options{}, lifecycleError(LifecyclePhaseRead, lifecycleCode(err), retryable(err), err)
 	}
 	metadata, err := workflow.DecodeMetadata(metadataRaw)
 	if err != nil {
-		return protocol.Bundle{}, review.NoteTemplates{}, lifecycleError(LifecyclePhaseRead, "invalid_session_metadata", false, err)
+		return protocol.Bundle{}, publication.Options{}, lifecycleError(LifecyclePhaseRead, "invalid_session_metadata", false, err)
 	}
 	if err := workflow.ValidateMetadata(metadata, input); err != nil {
-		return protocol.Bundle{}, review.NoteTemplates{}, lifecycleError(LifecyclePhaseRead, "session_metadata_mismatch", false, err)
+		return protocol.Bundle{}, publication.Options{}, lifecycleError(LifecyclePhaseRead, "session_metadata_mismatch", false, err)
 	}
 	bundle, err := protocol.Decode([]byte(afterRun.Output), protocol.DefaultLimits(), workflow.ProtocolExpected(metadata))
 	if err != nil {
-		return protocol.Bundle{}, review.NoteTemplates{}, lifecycleError(LifecyclePhaseRead, protocol.ErrorCode(err), false, err)
+		return protocol.Bundle{}, publication.Options{}, lifecycleError(LifecyclePhaseRead, protocol.ErrorCode(err), false, err)
 	}
 
-	notes := review.NoteTemplates{}
+	notes := publication.Options{Language: metadata.Language}
 	if metadata.Notes != nil {
-		notes = *metadata.Notes
+		notes.Success = metadata.Notes.Success
 	}
 	return bundle, notes, nil
 }

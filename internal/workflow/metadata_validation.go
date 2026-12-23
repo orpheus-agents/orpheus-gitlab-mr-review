@@ -63,6 +63,8 @@ func ValidateRecoveredMetadata(metadata MetadataV1, mrKey, reviewFingerprint str
 	switch {
 	case metadata.SchemaVersion != MetadataSchemaVersion:
 		return errors.New("validate workflow metadata: unsupported schema version")
+	case metadata.Language != "" && (metadata.Protocol.BundleSchemaVersion != BundleSchemaVersion || !languagePattern.MatchString(metadata.Language)):
+		return errors.New("validate workflow metadata: invalid language")
 	case !ValidID(metadata.WorkflowID):
 		return errors.New("validate workflow metadata: invalid workflow ID")
 	case !digestPattern.MatchString(metadata.WorkflowRevision):
