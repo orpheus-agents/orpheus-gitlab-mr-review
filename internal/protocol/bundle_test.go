@@ -219,7 +219,7 @@ func TestBlockedCheckTextFallbackOnly(t *testing.T) {
 		var checks BlockedChecks
 		require.Error(t, json.Unmarshal([]byte(raw), &checks))
 	}
-	for _, value := range []string{"  ", "x\n", "x\t", "x\u202e", "x\u2028", "<!-- marker -->", "@team", "www.example.org", "ftp://host", strings.Repeat("ж", 257), "\xff"} {
+	for _, value := range []string{"  ", "x\n", "x\t", "x\u202e", "x\u2028", "<!-- marker -->", "@team", "www.example.org", "example.org/path", "example.org?token", "ftp://host", strings.Repeat("ж", 257), "\xff"} {
 		require.Empty(t, safeSummary(value))
 	}
 	require.Equal(t, strings.Repeat("ж", 256), safeSummary(strings.Repeat("ж", 256)))

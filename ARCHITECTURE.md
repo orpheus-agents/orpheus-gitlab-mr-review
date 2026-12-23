@@ -156,7 +156,10 @@ An explicit required check in `blocked/` makes the review partial. Any drafts in
 still fail packing. Each check has a unique ID and an optional public line of up to 512 UTF-8
 bytes. Invalid descriptions use a localized fallback. Partial reviews publish confirmed findings
 and a warning listing up to ten checks, without recommendations, thread resolutions or success
-templates. Unknown versions and incomplete output fail closed.
+templates. The warning and fallback use the saved workflow language. Russian applies to
+`ru`, `ru-*` and `Russian` (case-insensitive), English to all other values. These built-in
+messages are independent of the language the agent uses for its summaries.
+Unknown versions and incomplete output fail closed.
 
 ### 3.6 GitLab publication
 
