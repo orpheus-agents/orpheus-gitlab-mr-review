@@ -14,7 +14,7 @@ import zlib
 SCHEMA_VERSION = 1
 BUNDLE_VERSION = 2
 MAX_SUMMARY_BYTES = 512
-UNSAFE_SUMMARY = re.compile(r"[@<>]|//|\b(?:www\.|[a-z][a-z0-9+.\-]*:\S)|\b[\w-]+\.[a-z]{2,}[/#?]", re.I)
+UNSAFE_SUMMARY = re.compile(r"[@<>]|//|\b(?:www\.|(?:https?|ftps?|file|mailto|data|javascript|ssh|git):\S)|\b[\w-]+\.[a-z]{2,}[/#?]", re.I)
 MAX_CONTRACT_BYTES = 64 * 1024
 MAX_ARTIFACT_BYTES = 256 * 1024
 MAX_FIELD_BYTES = 4 * 1024
