@@ -196,6 +196,13 @@ An earlier agent failure or cancellation takes precedence. Session links require
 `{{ .SessionURL }}` in the failure template.
 The connector confirms the error marker before removing its reviewer.
 
+During checkout, each `git clone` or `git fetch` gets up to three attempts within the
+original hook timeout. The hook waits 2 seconds and then 5 seconds for transient
+DNS, connection, timeout, interrupted transfer and service availability errors
+(exit codes 10, 11, 15, 16, 17). A failed clone can only restart in an empty directory.
+A permanent error stops retries immediately. The last attempt determines the failure
+reason. Retries never restart the review agent.
+
 Ref discovery and fetch RPC share the same allowlist of transport diagnostics. The RPC message
 also supplies curl and sometimes HTTP codes. Unknown or conflicting evidence gets a generic
 stage description. A generic connection failure (including `Couldn't connect to server`)
