@@ -35,9 +35,7 @@ func (p *Publisher) Finalize(ctx context.Context, input review.Input) (bool, err
 	if err != nil {
 		return false, err
 	}
-	if !hasOwnedMarker(discussions, input.Reviewer.ID, CompletionMarker(input.ReviewFingerprint)) &&
-		!hasOwnedMarker(discussions, input.Reviewer.ID, ErrorMarker(input.ReviewFingerprint)) &&
-		!hasOwnedMarker(discussions, input.Reviewer.ID, SkippedMarker(review.AssignmentKey(input))) {
+	if !hasTerminalMarker(discussions, input) {
 		return false, nil
 	}
 	return true, p.removeReviewer(ctx, input)
@@ -104,7 +102,7 @@ func (p *Publisher) Discard(ctx context.Context, input review.Input) error {
 }
 
 func (p *Publisher) ensureNote(ctx context.Context, input review.Input, body, marker string, discussions []gitlab.Discussion) ([]gitlab.Discussion, error) {
-	if hasOwnedMarker(discussions, input.Reviewer.ID, marker) {
+	if hasTerminalMarker(discussions, input) || hasOwnedMarker(discussions, input.Reviewer.ID, marker) {
 		return discussions, nil
 	}
 	if err := p.ensureCurrent(ctx, input); err != nil {

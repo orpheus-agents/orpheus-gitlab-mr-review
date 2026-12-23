@@ -5,8 +5,8 @@ import "github.com/orpheus-agents/orpheus-gitlab-mr-review/internal/review"
 const (
 	Namespace             = "gitlab/mr-review"
 	MetadataSchemaVersion = 1
-	ArtifactSchemaVersion = 1
-	BundleSchemaVersion   = 1
+	ArtifactSchemaVersion = 2
+	BundleSchemaVersion   = 2
 )
 
 type MetadataV1 struct {

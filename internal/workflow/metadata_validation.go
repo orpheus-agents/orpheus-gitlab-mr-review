@@ -67,9 +67,9 @@ func ValidateRecoveredMetadata(metadata MetadataV1, mrKey, reviewFingerprint str
 		return errors.New("validate workflow metadata: invalid workflow ID")
 	case !digestPattern.MatchString(metadata.WorkflowRevision):
 		return errors.New("validate workflow metadata: invalid workflow revision")
-	case metadata.Protocol.ArtifactSchemaVersion != ArtifactSchemaVersion:
+	case metadata.Protocol.ArtifactSchemaVersion != 1 && metadata.Protocol.ArtifactSchemaVersion != ArtifactSchemaVersion:
 		return errors.New("validate workflow metadata: unsupported artifact schema version")
-	case metadata.Protocol.BundleSchemaVersion != BundleSchemaVersion:
+	case metadata.Protocol.BundleSchemaVersion != metadata.Protocol.ArtifactSchemaVersion:
 		return errors.New("validate workflow metadata: unsupported bundle schema version")
 	case !digestPattern.MatchString(metadata.Protocol.HelperSHA256):
 		return errors.New("validate workflow metadata: invalid helper digest")
@@ -90,6 +90,7 @@ func ValidateRecoveredMetadata(metadata MetadataV1, mrKey, reviewFingerprint str
 
 func ProtocolExpected(metadata MetadataV1) protocol.Expected {
 	return protocol.Expected{
+		SchemaVersion: metadata.Protocol.BundleSchemaVersion,
 		Workflow: protocol.WorkflowIdentity{
 			ID:           metadata.WorkflowID,
 			Revision:     metadata.WorkflowRevision,

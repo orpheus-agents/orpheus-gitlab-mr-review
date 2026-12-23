@@ -97,12 +97,12 @@ func (s *reviewPublisherStub) Discard(context.Context, review.Input) error {
 	return s.err
 }
 
-func (s *reviewPublisherStub) Publish(_ context.Context, input review.Input, bundle protocol.Bundle, notes ...review.NoteTemplates) error {
+func (s *reviewPublisherStub) Publish(_ context.Context, input review.Input, bundle protocol.Bundle, notes ...publication.Options) error {
 	s.calls++
 	s.input = input
 	s.bundle = bundle
 	if len(notes) > 0 {
-		s.notes = notes[0]
+		s.notes.Success = notes[0].Success
 	}
 	return s.err
 }
@@ -396,7 +396,8 @@ func TestReconcilerValidatesCompletedBundleAgainstImmutableMetadata(t *testing.T
 	})
 	require.NoError(t, err)
 	bundle := protocol.Bundle{
-		SchemaVersion:   protocol.SchemaVersion,
+		SchemaVersion:   protocol.BundleVersion,
+		Blocked:         protocol.BlockedChecks{},
 		Stage:           protocol.StageReady,
 		Workflow:        workflow.ProtocolExpected(contract.Metadata).Workflow,
 		Identity:        workflow.ProtocolExpected(contract.Metadata).Identity,

@@ -84,7 +84,7 @@ git checkout --detach "$ORPHEUS_GITLAB_DIFF_HEAD_SHA" 1>&2 || exit 1
 
 helper_path='%s'
 helper_dir=${helper_path%%/review-pack}
-mkdir -p "$helper_dir" "$ORPHEUS_GITLAB_REVIEW_DIR/findings" "$ORPHEUS_GITLAB_REVIEW_DIR/confirmed" "$ORPHEUS_GITLAB_REVIEW_DIR/rejected" "$ORPHEUS_GITLAB_REVIEW_DIR/recommendations" "$ORPHEUS_GITLAB_REVIEW_DIR/resolutions" "$ORPHEUS_GITLAB_REVIEW_DIR/tmp" || exit 1
+mkdir -p "$helper_dir" "$ORPHEUS_GITLAB_REVIEW_DIR/findings" "$ORPHEUS_GITLAB_REVIEW_DIR/blocked" "$ORPHEUS_GITLAB_REVIEW_DIR/confirmed" "$ORPHEUS_GITLAB_REVIEW_DIR/rejected" "$ORPHEUS_GITLAB_REVIEW_DIR/recommendations" "$ORPHEUS_GITLAB_REVIEW_DIR/resolutions" "$ORPHEUS_GITLAB_REVIEW_DIR/tmp" || exit 1
 if [ ! -f "$helper_path" ]; then
   helper_tmp="$helper_path.tmp.$$"
   trap 'rm -f "$helper_tmp"' EXIT HUP INT TERM

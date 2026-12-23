@@ -46,7 +46,7 @@ type gitLabReviewSource interface {
 type SessionContractBuilder func(input review.Input) (workflow.SessionContract, error)
 
 type ReviewPublisher interface {
-	Publish(ctx context.Context, input review.Input, bundle protocol.Bundle, notes ...review.NoteTemplates) error
+	Publish(ctx context.Context, input review.Input, bundle protocol.Bundle, notes ...publication.Options) error
 	PublishError(ctx context.Context, input review.Input, failure publication.Failure) error
 	PublishSkipped(ctx context.Context, input review.Input) error
 	Finalize(ctx context.Context, input review.Input) (bool, error)
@@ -660,6 +660,8 @@ func (r *Reconciler) reconcileSession(ctx context.Context, input review.Input, s
 			return r.finishFailure(ctx, input, session, err)
 		}
 		fields = append(fields,
+			zap.String("stage", bundle.Stage),
+			zap.Int("counts.pending", bundle.Counts.Pending),
 			zap.Int("confirmed_findings", bundle.Counts.Confirmed),
 			zap.Int("rejected_findings", bundle.Counts.Rejected),
 			zap.Int("recommendations", bundle.Counts.Recommendations),
@@ -669,7 +671,11 @@ func (r *Reconciler) reconcileSession(ctx context.Context, input review.Input, s
 			r.logger.Info("validated Orpheus review bundle", fields...)
 			return nil
 		}
-		if err := r.publisher.Publish(ctx, input, bundle, notes); err != nil {
+		publicationOptions := publication.Options{Success: notes.Success}
+		if bundle.Stage == protocol.StagePartial && r.optionsForProject != nil {
+			publicationOptions.Language = r.optionsForProject(input.MergeRequest.ProjectID).Language
+		}
+		if err := r.publisher.Publish(ctx, input, bundle, publicationOptions); err != nil {
 			return r.finishFailure(ctx, input, session, publicationLifecycleError(err))
 		}
 		r.logger.Info("completed GitLab review publication", fields...)

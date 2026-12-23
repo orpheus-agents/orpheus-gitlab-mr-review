@@ -73,3 +73,12 @@ func RenderNote(text string, data NoteData) (string, error) {
 	}
 	return rendered, nil
 }
+
+// Localize selects the connector-owned copy for the current workflow.
+func Localize(language, en, ru string) string {
+	lang := strings.ToLower(language)
+	if lang == "russian" || lang == "ru" || strings.HasPrefix(lang, "ru-") {
+		return ru
+	}
+	return en
+}
