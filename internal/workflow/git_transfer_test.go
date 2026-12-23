@@ -61,6 +61,11 @@ func TestBeforeRunGitFailures(t *testing.T) {
 		{"unrelated curl 56", "clone", rpc + "curl 56 Proxy CONNECT aborted", 1},
 		{"connection reset", "fetch", access + "Recv failure: Connection reset by peer", 16},
 		{"git_service_unavailable", "clone", access + "The requested URL returned error: 503", 17},
+		{"RPC connection timeout", "ref", rpc + "curl 28 Failed to connect to example.test port 443", 15},
+		{"RPC connection failed", "ref", rpc + "curl 7 Failed to connect to example.test: Connection refused", 11},
+		{"RPC DNS", "ref", rpc + "curl 6 Could not resolve host: example.test", 10},
+		{"RPC conflict", "ref", rpc + "HTTP 503 curl 28 Operation too slow. Less than 1 bytes/sec transferred the last 1 seconds", 1},
+		{"RPC contradictory status", "ref", rpc + "HTTP 503 curl 22 The requested URL returned error: 403", 1},
 		{"bad gateway", "fetch", rpc + "HTTP 502 curl 22 The requested URL returned error: 502", 17},
 		{"gateway timeout", "clone", access + "The requested URL returned error: 504", 17},
 		{"git_tls_failed", "clone", access + "SSL certificate problem: certificate has expired", 18},
@@ -130,11 +135,18 @@ func TestGitTransferHTTP(t *testing.T) {
 	}{
 		{"challenge", 401, 12, false}, {"denied", 403, 12, false}, {"unavailable", 503, 17, false},
 		{"short advertisement", 200, 16, false}, {"RPC unavailable", 503, 17, true}, {"short RPC", 200, 16, true},
-		{"reset RPC", 0, 16, true}, {"empty RPC response", -1, 16, true},
+		{"RPC refused", -2, 11, true}, {"reset RPC", 0, 16, true}, {"empty RPC response", -1, 16, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var server *httptest.Server
+			server = httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if tc.rpc && r.Method == http.MethodGet {
+					if tc.status == -2 {
+						w.Header().Set("Connection", "close")
+						if err := server.Listener.Close(); err != nil {
+							t.Error(err)
+						}
+					}
 					w.Header().Set("Content-Type", "application/x-git-upload-pack-advertisement")
 					_, _ = io.WriteString(w, "001e# service=git-upload-pack\n0000"+advertised)
 					return
@@ -164,6 +176,7 @@ func TestGitTransferHTTP(t *testing.T) {
 					_, _ = io.WriteString(w, "abc")
 				}
 			}))
+			server.Start()
 			defer server.Close()
 			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 			defer cancel()

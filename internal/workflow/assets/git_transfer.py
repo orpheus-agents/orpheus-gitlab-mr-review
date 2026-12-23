@@ -37,37 +37,52 @@ def diagnostic(line, ref):
     # Match the transport diagnostic, never a URL, ref or remote: message.
     match = re.fullmatch(r"fatal: unable to access '.*': (.+)", line)
     if match:
-        reason = match[1]
-        status = re.fullmatch(r"The requested URL returned error: (\d+)", reason)
-        if status:
-            return http_error(status[1])
-        if reason.startswith("Could not resolve host:"):
-            return 10
-        if reason.startswith(("Connection timed out", "Operation timed out", "Operation too slow.", "Timeout was reached")):
-            return 15
-        if reason.startswith("Failed to connect to "):
-            return 15 if reason.lower().endswith(("timed out", "timeout was reached")) else 11
-        if interrupted(reason):
-            return 16
-        if re.fullmatch(r"end of response with [0-9]+ bytes? missing", reason):
-            return 16
-        if re.fullmatch(r"transfer closed with (?:[0-9]+ bytes? remaining to read|outstanding read data remaining)", reason):
-            return 16
-        if reason.startswith((
-            "SSL certificate problem:", "server certificate verification failed",
-            "SSL: no alternative certificate subject name matches target hostname",
-            "SSL: certificate subject name ",
-        )):
-            return 18
-        return 1
+        return transport_error(match[1]) or 1
 
     rpc = re.fullmatch(r"error: RPC failed; (?:HTTP (\d+) )?curl (\d+)(?: (.*))?", line)
-    if rpc:
-        if rpc[1] and rpc[1] != "200":
-            return http_error(rpc[1])
-        if rpc[2] in ("55", "56", "92") and interrupted(rpc[3] or ""):
-            return 16
-        return {"18": 16, "28": 15, "52": 16, "60": 18}.get(rpc[2], 1)
+    if not rpc:
+        return None
+    status, curl, message = rpc.groups()
+    detail = transport_error(message or "")
+    if curl == "22":
+        if not status and not (message or "").startswith("The requested URL returned error: "):
+            return 1
+        code = http_error(status) if status else detail
+    elif curl in ("55", "56", "92"):
+        code = 16 if detail == 16 else 1
+    else:
+        code = {"6": 10, "7": 11, "18": 16, "28": 15, "52": 16, "60": 18}.get(curl, 1)
+    if status and status not in ("000", "200") and http_error(status) != code:
+        return 1
+    if {detail, code} == {11, 15}:
+        return 15
+    if detail and detail != code:
+        return 1
+    return code or 1
+
+
+def transport_error(reason):
+    status = re.fullmatch(r"The requested URL returned error: (\d+)", reason)
+    if status:
+        return http_error(status[1])
+    if reason.startswith("Could not resolve host:"):
+        return 10
+    if reason.startswith(("Connection timed out", "Operation timed out", "Operation too slow.", "Timeout was reached")):
+        return 15
+    if reason.startswith("Failed to connect to "):
+        return 15 if reason.lower().endswith(("timed out", "timeout was reached")) else 11
+    if interrupted(reason):
+        return 16
+    if re.fullmatch(r"end of response with [0-9]+ bytes? missing", reason):
+        return 16
+    if re.fullmatch(r"transfer closed with (?:[0-9]+ bytes? remaining to read|outstanding read data remaining)", reason):
+        return 16
+    if reason.startswith((
+        "SSL certificate problem:", "server certificate verification failed",
+        "SSL: no alternative certificate subject name matches target hostname",
+        "SSL: certificate subject name ",
+    )):
+        return 18
     return None
 
 
