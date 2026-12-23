@@ -45,6 +45,9 @@ func TestBeforeRunGitFailures(t *testing.T) {
 		{"HTTP2 reset during fetch", "ref", rpc + "curl 92 HTTP/2 stream 5 was not closed cleanly: CANCEL (err 8)", 16},
 		{"HTTP2 reset during discovery", "clone", access + "HTTP/2 stream 1 was not closed cleanly: INTERNAL_ERROR (err 2)", 16},
 		{"unrelated curl 92", "clone", rpc + "curl 92 unrelated", 1},
+		{"RPC empty response", "ref", rpc + "curl 52 Empty reply from server", 16},
+		{"empty response", "clone", access + "Empty reply from server", 16},
+		{"TLS interrupted", "ref", rpc + "curl 56 GnuTLS recv error (-110): The TLS connection was non-properly terminated.", 16},
 		{"RPC reset", "clone", rpc + "curl 56 Recv failure: Connection reset by peer", 16},
 		{"unrelated curl 56", "clone", rpc + "curl 56 Proxy CONNECT aborted", 1},
 		{"connection reset", "fetch", access + "Recv failure: Connection reset by peer", 16},
@@ -115,7 +118,7 @@ func TestGitTransferHTTP(t *testing.T) {
 	}{
 		{"challenge", 401, 12, false}, {"denied", 403, 12, false}, {"unavailable", 503, 17, false},
 		{"short advertisement", 200, 16, false}, {"RPC unavailable", 503, 17, true}, {"short RPC", 200, 16, true},
-		{"reset RPC", 0, 16, true},
+		{"reset RPC", 0, 16, true}, {"empty RPC response", -1, 16, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -125,14 +128,17 @@ func TestGitTransferHTTP(t *testing.T) {
 					return
 				}
 				switch tc.status {
-				case 0:
+				case -1, 0:
+					_, _ = io.Copy(io.Discard, r.Body)
 					conn, _, err := http.NewResponseController(w).Hijack()
 					if err != nil {
 						t.Error(err)
 						return
 					}
-					if err := conn.(*net.TCPConn).SetLinger(0); err != nil {
-						t.Error(err)
+					if tc.status == 0 {
+						if err := conn.(*net.TCPConn).SetLinger(0); err != nil {
+							t.Error(err)
+						}
 					}
 					_ = conn.Close()
 					return

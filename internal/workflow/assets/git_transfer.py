@@ -15,7 +15,12 @@ def http_error(status):
 
 
 def interrupted(reason):
-    return reason in ("Connection reset by peer", "Recv failure: Connection reset by peer") or bool(
+    return reason in (
+        "Empty reply from server",
+        "Connection reset by peer",
+        "Recv failure: Connection reset by peer",
+        "GnuTLS recv error (-110): The TLS connection was non-properly terminated.",
+    ) or bool(
         re.match(r"HTTP/2 stream [0-9]+ (?:was not closed cleanly|reset by peer)\b", reason)
     )
 
@@ -56,7 +61,7 @@ def diagnostic(line, ref):
             return http_error(rpc[1])
         if rpc[2] in ("56", "92") and interrupted(rpc[3] or ""):
             return 16
-        return {"18": 16, "28": 15, "60": 18}.get(rpc[2], 1)
+        return {"18": 16, "28": 15, "52": 16, "60": 18}.get(rpc[2], 1)
     return None
 
 
