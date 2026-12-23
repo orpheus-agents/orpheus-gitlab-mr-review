@@ -5,6 +5,7 @@ import re
 import signal
 import subprocess
 import sys
+import tempfile
 
 
 def http_error(status):
@@ -28,7 +29,7 @@ def interrupted(reason):
     )
 
 
-def diagnostic(line, ref):
+def diagnostic(line, ref, statuses):
     if ref and line == f"fatal: couldn't find remote ref {ref}":
         return 13
     if line.startswith("fatal: Authentication failed for '"):
@@ -38,13 +39,15 @@ def diagnostic(line, ref):
     # Match the transport diagnostic, never a URL, ref or remote: message.
     match = re.fullmatch(r"fatal: unable to access '.*': (.+)", line)
     if match:
-        return transport_error(match[1]) or 1
+        return transport_error(match[1], statuses) or 1
 
     rpc = re.fullmatch(r"error: RPC failed; (?:HTTP (\d+) )?curl (\d+)(?: (.*))?", line)
     if not rpc:
         return None
     status, curl, message = rpc.groups()
-    detail = transport_error(message or "")
+    if status and status not in ("000", "200"):
+        statuses.add(status)
+    detail = transport_error(message or "", statuses)
     if curl == "22":
         if not status and not (message or "").startswith("The requested URL returned error: "):
             return 1
@@ -55,16 +58,21 @@ def diagnostic(line, ref):
         code = {"6": 10, "7": 11, "18": 16, "28": 15, "52": 16, "60": 18}.get(curl, 1)
     if status and status not in ("000", "200") and http_error(status) != code:
         return 1
-    if {detail, code} == {11, 15}:
+    # A generic failure to connect gives no cause. An explicit refusal
+    # contradicts curl 28, just as an operation timeout contradicts curl 7.
+    if curl == "28" and detail == 11 and message.partition(": ")[2] in ("", "Couldn't connect to server"):
+        return 15
+    if curl == "7" and detail == 15 and message.startswith("Failed to connect to "):
         return 15
     if detail and detail != code:
         return 1
     return code or 1
 
 
-def transport_error(reason):
+def transport_error(reason, statuses):
     status = re.fullmatch(r"The requested URL returned error: (\d+)", reason)
     if status:
+        statuses.add(status[1])
         return http_error(status[1])
     if reason.startswith("Could not resolve host:"):
         return 10
@@ -93,15 +101,28 @@ def transport_error(reason):
 def main(args):
     ref = args[-1][1:].split(":", 1)[0] if args[-1].startswith("+refs/") else None
     reasons = set()
-    with subprocess.Popen(
-        ["git", *args], env=dict(os.environ, LC_ALL="C", GIT_TERMINAL_PROMPT="0"),
-        stdout=sys.stderr, stderr=subprocess.PIPE,
-    ) as git:
-        for line in git.stderr:
+    statuses = set()
+    # Helpers may inherit stderr. Read only the bytes present when Git exits,
+    # with a separate read offset so a late writer cannot move our cursor.
+    with tempfile.NamedTemporaryFile(dir="/tmp", delete=False) as log, open(log.name, "rb") as diagnostics:
+        os.unlink(log.name)  # Do not leave a log behind if the hook is killed.
+        git = subprocess.run(
+            ["git", *args], env=dict(os.environ, LC_ALL="C", GIT_TERMINAL_PROMPT="0"),
+            stdout=sys.stderr, stderr=log,
+        )
+        remaining = os.fstat(log.fileno()).st_size
+        while remaining:
+            line = diagnostics.readline(remaining)
+            if not line:
+                break
+            remaining -= len(line)
             sys.stderr.buffer.write(line)
-            reason = diagnostic(line.decode("utf-8", "replace").rstrip("\r\n"), ref)
-            if reason is not None:
-                reasons.add(reason)
+            if git.returncode:
+                reason = diagnostic(line.decode("utf-8", "replace").rstrip("\r\n"), ref, statuses)
+                if reason is not None:
+                    reasons.add(reason)
+    if len(statuses) > 1:
+        reasons.add(1)
     if git.returncode == 0:
         return 0
     if git.returncode < 0:
