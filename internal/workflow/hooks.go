@@ -87,6 +87,19 @@ test "$head_sha" = "$ORPHEUS_GITLAB_DIFF_HEAD_SHA" || {
 git cat-file -e "$ORPHEUS_GITLAB_DIFF_BASE_SHA^{commit}" || exit 1
 git cat-file -e "$ORPHEUS_GITLAB_DIFF_HEAD_SHA^{commit}" || exit 1
 if [ "$partial_clone" = true ]; then
+  # Switching HEAD can hide staged changes that match the incoming commit.
+  require_clean_checkout() {
+    changes=$(git status --porcelain --untracked-files=no 2>/dev/null) || exit 1
+    test -z "$changes" || {
+      echo "before_run: existing checkout has tracked changes" >&2
+      exit 1
+    }
+  }
+  if [ "$reused" = true ]; then
+    index_path=$(git rev-parse --git-path index) || exit 1
+    # A previous clone --no-checkout may not have created an index yet.
+    if [ -f "$index_path" ]; then require_clean_checkout; fi
+  fi
   git_transfer checkout --detach "$ORPHEUS_GITLAB_DIFF_HEAD_SHA"
   # A reused repository can hide tracked files even after a successful checkout.
   sparse=$(git config --bool --default=false core.sparseCheckout) || exit 1
@@ -94,11 +107,19 @@ if [ "$partial_clone" = true ]; then
     git_transfer sparse-checkout disable
   fi
   if [ "$reused" = true ]; then
-    changes=$(git status --porcelain --untracked-files=no 2>/dev/null) || exit 1
-    test -z "$changes" || {
-      echo "before_run: existing checkout has tracked changes" >&2
+    require_clean_checkout
+    # Status ignores manually hidden paths even with sparse checkout disabled.
+    if ! python3 -I - 2>/dev/null <<'ORPHEUS_CHECK_INDEX'
+import subprocess
+import sys
+
+entries = subprocess.check_output(["git", "ls-files", "-v", "-z"]).split(b"\0")
+sys.exit(any(entry.startswith(b"S ") or entry[:1].islower() for entry in entries))
+ORPHEUS_CHECK_INDEX
+    then
+      echo "before_run: existing checkout has hidden tracked paths" >&2
       exit 1
-    }
+    fi
   fi
   git_transfer diff --no-ext-diff --no-textconv --binary --full-index --end-of-options "$ORPHEUS_GITLAB_DIFF_BASE_SHA...$ORPHEUS_GITLAB_DIFF_HEAD_SHA" --
 else

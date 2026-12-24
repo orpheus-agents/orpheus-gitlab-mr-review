@@ -141,6 +141,9 @@ If the server ignores filtering and sends a full clone, preparation continues.
 The filter applies only when creating a repository. Fetches inherit the repository's
 own filter so a reused full clone stays full. In the opt-in workflow, the hook
 expands a reused sparse checkout and preloads the diff regardless of clone type.
+It checks for tracked changes before switching HEAD and after expansion, and stops
+if the index still hides tracked paths. A fresh clone with no index can resume
+after an interrupted preparation.
 
 The base prompt requires unattended operation, reading the pinned diff, recording blocking checks,
 verifying findings and moving them to their final artifact directories. Workflow bodies define
