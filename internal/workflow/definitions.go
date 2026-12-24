@@ -215,10 +215,14 @@ func decodeFrontMatter(content []byte, target any) (string, error) {
 				if value.Kind != yaml.MappingNode {
 					return "", errors.New("notes must be a mapping")
 				}
-				for k := 0; k < len(value.Content); k += 2 {
-					noteValue := resolveAlias(value.Content[k+1])
+				var notes map[string]yaml.Node
+				if err := value.Decode(&notes); err != nil {
+					return "", fmt.Errorf("invalid notes: %w", err)
+				}
+				for name, note := range notes {
+					noteValue := resolveAlias(&note)
 					if noteValue.Tag != "!!str" || strings.TrimSpace(noteValue.Value) == "" {
-						return "", fmt.Errorf("notes.%s must be a non-empty string", value.Content[k].Value)
+						return "", fmt.Errorf("notes.%s must be a non-empty string", name)
 					}
 				}
 			case "id", "profile", "model", "sandbox_template", "language":

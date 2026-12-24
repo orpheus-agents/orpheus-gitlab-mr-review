@@ -130,12 +130,13 @@ func TestMergedWorkflowAliases(t *testing.T) {
 	d, err := parseDefinition([]byte(`---
 id: review
 profile: &shared review
-<<: {sandbox_template: *shared, services: [*shared]}
+<<: {sandbox_template: *shared, services: [*shared], notes: {<<: {success: "Done"}}}
 ---
 Instructions`))
 	require.NoError(t, err)
 	require.Equal(t, "review", d.SandboxTemplate)
 	require.Equal(t, []string{"review"}, d.Services)
+	require.Equal(t, "Done", d.Notes.Success)
 	require.Empty(t, d.GitCloneFilter)
 }
 

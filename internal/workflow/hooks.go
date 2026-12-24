@@ -62,7 +62,9 @@ git_transfer() {
 }
 
 # A linked worktree has a .git file pointing at its Git directory.
+reused=false
 if [ -d .git ] || { [ "$partial_clone" = true ] && [ -f .git ]; }; then
+  reused=true
   origin=$(git remote get-url origin) || exit 1
   test "$origin" = "$ORPHEUS_GITLAB_PROJECT_CLONE_URL" || {
     echo "before_run: existing checkout origin does not match contract" >&2
@@ -90,6 +92,13 @@ if [ "$partial_clone" = true ]; then
   sparse=$(git config --bool --default=false core.sparseCheckout) || exit 1
   if [ "$sparse" = true ]; then
     git_transfer sparse-checkout disable
+  fi
+  if [ "$reused" = true ]; then
+    changes=$(git status --porcelain --untracked-files=no 2>/dev/null) || exit 1
+    test -z "$changes" || {
+      echo "before_run: existing checkout has tracked changes" >&2
+      exit 1
+    }
   fi
   git_transfer diff --no-ext-diff --no-textconv --binary --full-index --end-of-options "$ORPHEUS_GITLAB_DIFF_BASE_SHA...$ORPHEUS_GITLAB_DIFF_HEAD_SHA" --
 else
