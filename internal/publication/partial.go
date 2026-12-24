@@ -43,6 +43,5 @@ func partialBody(bundle protocol.Bundle, language string) string {
 	if more := len(bundle.Blocked) - limit; more > 0 {
 		fmt.Fprintf(&body, text("\nAdditional unfinished checks: %d.\n", "\nДругих незавершённых проверок — %d.\n"), more)
 	}
-	body.WriteString(text("\nRequest another review once the checks can run.", "\nПосле устранения препятствий запросите ревью повторно."))
-	return body.String()
+	return strings.TrimSuffix(body.String(), "\n")
 }
