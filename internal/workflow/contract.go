@@ -20,6 +20,7 @@ type Options struct {
 	Notes              review.NoteTemplates
 	WorkflowID         string
 	Language           string
+	GitCloneFilter     string
 	GitLabHost         string
 	Instructions       string
 	AgentProfile       string
@@ -74,7 +75,7 @@ func BuildSessionContract(input review.Input, options Options) (SessionContract,
 		metadata,
 		strings.TrimSpace(input.Project.HTTPURLToRepo),
 		input.MergeRequest.IID,
-		options.HookTimeoutSeconds,
+		options,
 	)
 	if err != nil {
 		return SessionContract{}, err
@@ -166,6 +167,8 @@ func validateOptions(options Options) (Options, error) {
 		return Options{}, errors.New("build session contract: valid workflow ID is required")
 	case options.Language != "" && !languagePattern.MatchString(options.Language):
 		return Options{}, errors.New("build session contract: invalid language tag")
+	case options.GitCloneFilter != "" && options.GitCloneFilter != blobNone:
+		return Options{}, errors.New("build session contract: invalid git_clone_filter")
 	case options.Services == nil:
 		return Options{}, errors.New("build session contract: services must be explicitly configured")
 	case options.GitLabHost == "":

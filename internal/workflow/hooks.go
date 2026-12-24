@@ -25,8 +25,9 @@ for command_name in git python3 base64 gzip sha256sum; do
   }
 done
 
+partial_clone=%t
 git_transfer_once() {
-  python3 -I - "$@" <<'ORPHEUS_GIT_TRANSFER'
+  python3 -I - "$partial_clone" "$attempt" "$@" <<'ORPHEUS_GIT_TRANSFER'
 %s
 ORPHEUS_GIT_TRANSFER
 }
@@ -61,7 +62,11 @@ git_transfer() {
 }
 
 if [ ! -d .git ]; then
-  git_transfer clone --no-checkout -- "$ORPHEUS_GITLAB_PROJECT_CLONE_URL" . 1>&2
+  if [ "$partial_clone" = true ]; then
+    git_transfer clone --filter=blob:none --no-checkout -- "$ORPHEUS_GITLAB_PROJECT_CLONE_URL" . 1>&2
+  else
+    git_transfer clone --no-checkout -- "$ORPHEUS_GITLAB_PROJECT_CLONE_URL" . 1>&2
+  fi
 else
   origin=$(git remote get-url origin) || exit 1
   test "$origin" = "$ORPHEUS_GITLAB_PROJECT_CLONE_URL" || {
@@ -80,7 +85,12 @@ test "$head_sha" = "$ORPHEUS_GITLAB_DIFF_HEAD_SHA" || {
 
 git cat-file -e "$ORPHEUS_GITLAB_DIFF_BASE_SHA^{commit}" || exit 1
 git cat-file -e "$ORPHEUS_GITLAB_DIFF_HEAD_SHA^{commit}" || exit 1
-git checkout --detach "$ORPHEUS_GITLAB_DIFF_HEAD_SHA" 1>&2 || exit 1
+if [ "$partial_clone" = true ]; then
+  git_transfer checkout --detach "$ORPHEUS_GITLAB_DIFF_HEAD_SHA"
+  git_transfer diff --no-ext-diff --no-textconv --binary --full-index --end-of-options "$ORPHEUS_GITLAB_DIFF_BASE_SHA...$ORPHEUS_GITLAB_DIFF_HEAD_SHA" --
+else
+  git checkout --detach "$ORPHEUS_GITLAB_DIFF_HEAD_SHA" 1>&2 || exit 1
+fi
 
 helper_path='%s'
 helper_dir=${helper_path%%/review-pack}
@@ -129,7 +139,7 @@ type renderedHooks struct {
 	HelperSHA256 string
 }
 
-func renderHooks(metadata MetadataV1, cloneURL string, mergeRequestIID int64, timeoutSeconds int) (renderedHooks, error) {
+func renderHooks(metadata MetadataV1, cloneURL string, mergeRequestIID int64, options Options) (renderedHooks, error) {
 	contractJSON, err := json.Marshal(metadata)
 	if err != nil {
 		return renderedHooks{}, fmt.Errorf("encode hook contract: %w", err)
@@ -148,6 +158,7 @@ func renderHooks(metadata MetadataV1, cloneURL string, mergeRequestIID int64, ti
 	helperPath := helperRoot + "/" + helperHex + "/review-pack"
 	beforeRun := fmt.Sprintf(
 		beforeRunTemplate,
+		options.GitCloneFilter == blobNone,
 		gitTransfer,
 		helperPath,
 		helperPayload,
@@ -161,7 +172,7 @@ func renderHooks(metadata MetadataV1, cloneURL string, mergeRequestIID int64, ti
 		Hooks: orpheus.HooksInput{
 			BeforeRun:      new(beforeRun),
 			AfterRun:       new(afterRun),
-			TimeoutSeconds: new(timeoutSeconds),
+			TimeoutSeconds: new(options.HookTimeoutSeconds),
 		},
 		Environment: map[string]string{
 			"ORPHEUS_GITLAB_PROJECT_CLONE_URL": cloneURL,

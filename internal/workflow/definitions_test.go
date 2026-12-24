@@ -20,7 +20,7 @@ func TestLoadWorkflowsRoutesProjectsAndSnapshotsInstructions(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	fallback := testFrontMatter + "---\n\nFallback rules.\n"
-	special := strings.Replace(testFrontMatter, "id: review", "id: special", 1) + "project_ids: [10, 11, 13]\nmodel: custom-model\nlanguage: ru\n---\n\nSpecial rules.\n"
+	special := strings.Replace(testFrontMatter, "id: review", "id: special", 1) + "project_ids: [10, 11, 13]\nmodel: custom-model\ngit_clone_filter: blob:none\nlanguage: ru\n---\n\nSpecial rules.\n"
 	writeWorkflow(t, dir, "a-default.md", fallback)
 	writeWorkflow(t, dir, "z-special.md", special)
 	writeWorkflow(t, dir, ".temporary.md", "invalid")
@@ -35,6 +35,7 @@ func TestLoadWorkflowsRoutesProjectsAndSnapshotsInstructions(t *testing.T) {
 		require.Equal(t, "\nSpecial rules.\n", selected.Instructions)
 		require.Equal(t, "ru", selected.Language)
 		require.Equal(t, "custom-model", selected.Model)
+		require.Equal(t, "blob:none", selected.Options(contractOptions()).GitCloneFilter)
 		selected.Services[0] = "mutated"
 		selected.ProjectIDs[0] = 99
 	}
@@ -43,6 +44,7 @@ func TestLoadWorkflowsRoutesProjectsAndSnapshotsInstructions(t *testing.T) {
 		require.True(t, ok)
 		require.Equal(t, "review", selected.ID)
 		require.Empty(t, selected.Language)
+		require.Empty(t, selected.Options(Options{GitCloneFilter: "blob:none"}).GitCloneFilter)
 	}
 	writeWorkflow(t, dir, "z-special.md", "invalid changed file")
 	selected, ok := workflows.Select(10)
@@ -76,6 +78,12 @@ func TestLoadWorkflowsRejectsInvalidDefinitionsAtomically(t *testing.T) {
 	t.Parallel()
 	valid := testFrontMatter + "---\nInstructions\n"
 	cases := map[string]string{
+		"empty filter":         testFrontMatter + "git_clone_filter: ''\n---\nInstructions",
+		"null filter":          testFrontMatter + "git_clone_filter: null\n---\nInstructions",
+		"filter list":          testFrontMatter + "git_clone_filter: [blob:none]\n---\nInstructions",
+		"filter type":          testFrontMatter + "git_clone_filter: true\n---\nInstructions",
+		"other filter":         testFrontMatter + "git_clone_filter: blob:limit=128k\n---\nInstructions",
+		"filter arguments":     testFrontMatter + "git_clone_filter: blob:none --depth=1\n---\nInstructions",
 		"empty file":           "",
 		"boolean service":      strings.Replace(valid, "[gitlab]", "[true]", 1),
 		"fractional project":   testFrontMatter + "project_ids: [1.5]\n---\nInstructions",
@@ -181,6 +189,7 @@ func TestRevisionBindsEffectiveWorkflowSettingsWithoutChangingSessionIdentity(t 
 		func(o *Options) { o.SandboxTemplate = "other" },
 		func(o *Options) { o.Services = []string{} },
 		func(o *Options) { o.Language = "ru" },
+		func(o *Options) { o.GitCloneFilter = "blob:none" },
 		func(o *Options) { o.RunTimeoutSeconds++ },
 		func(o *Options) { o.HookTimeoutSeconds++ },
 	}

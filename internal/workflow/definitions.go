@@ -16,6 +16,8 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
+const blobNone = "blob:none"
+
 // Definition contains user-owned execution settings and review instructions.
 type Definition struct {
 	ID              string               `yaml:"id"`
@@ -25,6 +27,7 @@ type Definition struct {
 	SandboxTemplate string               `yaml:"sandbox_template"`
 	Services        []string             `yaml:"services"`
 	Language        string               `yaml:"language"`
+	GitCloneFilter  string               `yaml:"git_clone_filter"`
 	Notes           review.NoteTemplates `yaml:"notes"`
 	Instructions    string               `yaml:"-"`
 }
@@ -121,6 +124,7 @@ func (d Definition) Options(base Options) Options {
 	base.SandboxTemplate = d.SandboxTemplate
 	base.Services = slices.Clone(d.Services)
 	base.Language = d.Language
+	base.GitCloneFilter = d.GitCloneFilter
 	base.Notes = d.Notes
 	return base
 }
@@ -203,6 +207,10 @@ func decodeFrontMatter(content []byte, target any) (string, error) {
 		for j := 0; j < len(fields); j += 2 {
 			key, value := fields[j].Value, fields[j+1]
 			switch key {
+			case "git_clone_filter":
+				if value.Tag != "!!str" || value.Value == "" {
+					return "", errors.New("git_clone_filter must be the string blob:none")
+				}
 			case "notes":
 				if value.Kind != yaml.MappingNode {
 					return "", errors.New("notes must be a mapping")
@@ -251,6 +259,9 @@ func (d *Definition) validate() error {
 	}
 	if d.SandboxTemplate == "" {
 		return errors.New("sandbox_template is required")
+	}
+	if d.GitCloneFilter != "" && d.GitCloneFilter != blobNone {
+		return errors.New("git_clone_filter must be the string blob:none")
 	}
 	if d.Services == nil {
 		return errors.New("services is required; use [] when no services are needed")
