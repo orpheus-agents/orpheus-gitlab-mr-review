@@ -31,11 +31,11 @@ func Revision(options Options) (string, error) {
 
 	// Bind effective execution settings as well as user instructions and the protocol.
 	settings, err := json.Marshal(struct {
-		ID, Profile, Model, Template, Language string
-		Services                               []string
-		RunTimeout, HookTimeout                int
-		Notes                                  review.NoteTemplates
-	}{options.WorkflowID, options.AgentProfile, options.AgentModel, options.SandboxTemplate, options.Language, options.Services, options.RunTimeoutSeconds, options.HookTimeoutSeconds, options.Notes})
+		ID, Profile, Model, Template, Language, GitCloneFilter string
+		Services                                               []string
+		RunTimeout, HookTimeout                                int
+		Notes                                                  review.NoteTemplates
+	}{options.WorkflowID, options.AgentProfile, options.AgentModel, options.SandboxTemplate, options.Language, options.GitCloneFilter, options.Services, options.RunTimeoutSeconds, options.HookTimeoutSeconds, options.Notes})
 	if err != nil {
 		return "", err
 	}

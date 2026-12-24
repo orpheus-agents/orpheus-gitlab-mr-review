@@ -6,6 +6,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import time
 
 
 def http_error(status):
@@ -98,8 +99,7 @@ def transport_error(reason, statuses):
     return None
 
 
-def main(args):
-    ref = args[-1][1:].split(":", 1)[0] if args[-1].startswith("+refs/") else None
+def transfer(args, ref, partial):
     reasons = set()
     statuses = set()
     # Helpers may inherit stderr. Read only the bytes present when Git exits,
@@ -108,7 +108,8 @@ def main(args):
         os.unlink(log.name)  # Do not leave a log behind if the hook is killed.
         git = subprocess.run(
             ["git", *args], env=dict(os.environ, LC_ALL="C", GIT_TERMINAL_PROMPT="0"),
-            stdout=sys.stderr, stderr=log,
+            # A diff may contain private source code, including on a failed attempt.
+            stdout=subprocess.DEVNULL if partial else sys.stderr, stderr=log,
         )
         remaining = os.fstat(log.fileno()).st_size
         while remaining:
@@ -116,7 +117,10 @@ def main(args):
             if not line:
                 break
             remaining -= len(line)
-            sys.stderr.buffer.write(line)
+            if not partial:
+                sys.stderr.buffer.write(line)
+            elif line.rstrip() == b"warning: filtering not recognized by server, ignoring":
+                print("before_run: filter_ignored", file=sys.stderr)
             if git.returncode:
                 reason = diagnostic(line.decode("utf-8", "replace").rstrip("\r\n"), ref, statuses)
                 if reason is not None:
@@ -133,5 +137,22 @@ def main(args):
     return reasons.pop() if len(reasons) == 1 else 1
 
 
+def main(partial, attempt, args):
+    ref = args[-1][1:].split(":", 1)[0] if args[-1].startswith("+refs/") else None
+    if not partial:
+        return transfer(args, ref, False)
+
+    stage = args[0]
+    if stage == "fetch":
+        stage = "fetch_mr" if ref else "fetch_origin"
+    label = f"before_run: stage={stage} attempt={attempt}"
+    print(f"{label} start", file=sys.stderr, flush=True)
+    start = time.monotonic_ns()
+    code = transfer(args, ref, True)
+    elapsed = (time.monotonic_ns() - start) // 1_000_000
+    print(f"{label} duration_ms={elapsed} code={code}", file=sys.stderr)
+    return code
+
+
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    sys.exit(main(sys.argv[1] == "true", sys.argv[2], sys.argv[3:]))

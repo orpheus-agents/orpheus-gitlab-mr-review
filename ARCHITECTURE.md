@@ -133,6 +133,15 @@ is accepted, a preparation failure uses the selected workflow's current failure 
 creates the artifact contract. The agent writes review artifacts inside the sandbox. `after_run`
 verifies the helper again and emits one compact result envelope through hook stdout.
 
+The optional workflow field `git_clone_filter: "blob:none"` is part of the revision.
+Omitting it keeps a full clone. A partial clone retains the commit graph and defers file
+contents. The hook checks out the entire pinned tree and reads the pinned diff with patch
+output discarded. Later history queries may still need GitLab access from the sandbox.
+If the server ignores filtering and sends a full clone, preparation continues.
+The filter applies only when creating a repository. Fetches inherit the repository's
+own filter so a reused full clone stays full. In the opt-in workflow, the hook
+expands a reused sparse checkout and preloads the diff regardless of clone type.
+
 The base prompt requires unattended operation, reading the pinned diff, recording blocking checks,
 verifying findings and moving them to their final artifact directories. Workflow bodies define
 project review criteria, checks, requirement sources and how to evaluate previous findings.
@@ -207,7 +216,9 @@ An earlier agent failure or cancellation takes precedence. Session links require
 The connector confirms the error marker before removing its reviewer.
 
 During checkout, each `git clone` or `git fetch` gets up to three attempts within the
-original hook timeout. The hook waits 2 seconds and then 5 seconds for transient
+original hook timeout. With `blob:none`, the same policy covers `git checkout` and
+the initial `git diff`. Each attempt records its stage, start, duration and result
+without exposing the patch. The hook waits 2 seconds and then 5 seconds for transient
 DNS, connection, timeout, interrupted transfer and service availability errors
 (exit codes 10, 11, 15, 16, 17). A failed clone can only restart in an empty directory.
 A permanent error stops retries immediately. The last attempt determines the failure

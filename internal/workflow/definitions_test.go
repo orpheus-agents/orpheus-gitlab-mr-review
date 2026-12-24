@@ -20,7 +20,7 @@ func TestLoadWorkflowsRoutesProjectsAndSnapshotsInstructions(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	fallback := testFrontMatter + "---\n\nFallback rules.\n"
-	special := strings.Replace(testFrontMatter, "id: review", "id: special", 1) + "project_ids: [10, 11, 13]\nmodel: custom-model\nlanguage: ru\n---\n\nSpecial rules.\n"
+	special := strings.Replace(testFrontMatter, "id: review", "id: special", 1) + "project_ids: [10, 11, 13]\nmodel: custom-model\ngit_clone_filter: blob:none\nlanguage: ru\n---\n\nSpecial rules.\n"
 	writeWorkflow(t, dir, "a-default.md", fallback)
 	writeWorkflow(t, dir, "z-special.md", special)
 	writeWorkflow(t, dir, ".temporary.md", "invalid")
@@ -35,6 +35,7 @@ func TestLoadWorkflowsRoutesProjectsAndSnapshotsInstructions(t *testing.T) {
 		require.Equal(t, "\nSpecial rules.\n", selected.Instructions)
 		require.Equal(t, "ru", selected.Language)
 		require.Equal(t, "custom-model", selected.Model)
+		require.Equal(t, "blob:none", selected.Options(contractOptions()).GitCloneFilter)
 		selected.Services[0] = "mutated"
 		selected.ProjectIDs[0] = 99
 	}
@@ -43,6 +44,7 @@ func TestLoadWorkflowsRoutesProjectsAndSnapshotsInstructions(t *testing.T) {
 		require.True(t, ok)
 		require.Equal(t, "review", selected.ID)
 		require.Empty(t, selected.Language)
+		require.Empty(t, selected.Options(Options{GitCloneFilter: "blob:none"}).GitCloneFilter)
 	}
 	writeWorkflow(t, dir, "z-special.md", "invalid changed file")
 	selected, ok := workflows.Select(10)
@@ -76,6 +78,14 @@ func TestLoadWorkflowsRejectsInvalidDefinitionsAtomically(t *testing.T) {
 	t.Parallel()
 	valid := testFrontMatter + "---\nInstructions\n"
 	cases := map[string]string{
+		"merged null filter":   testFrontMatter + "<<: {git_clone_filter: null}\n---\nInstructions",
+		"merged empty filter":  testFrontMatter + "<<: {git_clone_filter: ''}\n---\nInstructions",
+		"empty filter":         testFrontMatter + "git_clone_filter: ''\n---\nInstructions",
+		"null filter":          testFrontMatter + "git_clone_filter: null\n---\nInstructions",
+		"filter list":          testFrontMatter + "git_clone_filter: [blob:none]\n---\nInstructions",
+		"filter type":          testFrontMatter + "git_clone_filter: true\n---\nInstructions",
+		"other filter":         testFrontMatter + "git_clone_filter: blob:limit=128k\n---\nInstructions",
+		"filter arguments":     testFrontMatter + "git_clone_filter: blob:none --depth=1\n---\nInstructions",
 		"empty file":           "",
 		"boolean service":      strings.Replace(valid, "[gitlab]", "[true]", 1),
 		"fractional project":   testFrontMatter + "project_ids: [1.5]\n---\nInstructions",
@@ -105,7 +115,7 @@ func TestLoadWorkflowsRejectsInvalidDefinitionsAtomically(t *testing.T) {
 	for name, content := range cases {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
-			writeWorkflow(t, dir, "a-valid.md", strings.Replace(valid, "id: review", "id: valid", 1))
+			writeWorkflow(t, dir, "a-valid.md", strings.Replace(valid, "id: review", "id: valid\nproject_ids: [10]", 1))
 			writeWorkflow(t, dir, "bad.md", content)
 			workflows, err := Load(dir, 4096)
 			require.ErrorContains(t, err, "bad.md")
@@ -113,6 +123,28 @@ func TestLoadWorkflowsRejectsInvalidDefinitionsAtomically(t *testing.T) {
 			require.False(t, ok, "partial configuration must not escape on failure")
 		})
 	}
+}
+
+func TestMergedWorkflowAliases(t *testing.T) {
+	t.Parallel()
+	d, err := parseDefinition([]byte(`---
+id: review
+profile: &shared review
+<<: {sandbox_template: *shared, services: [*shared], notes: {<<: {success: "Done"}}}
+---
+Instructions`))
+	require.NoError(t, err)
+	require.Equal(t, "review", d.SandboxTemplate)
+	require.Equal(t, []string{"review"}, d.Services)
+	require.Equal(t, "Done", d.Notes.Success)
+	require.Empty(t, d.GitCloneFilter)
+}
+
+func TestMergedCloneFilter(t *testing.T) {
+	t.Parallel()
+	d, err := parseDefinition([]byte(testFrontMatter + "<<: {git_clone_filter: 'blob:none'}\n---\nInstructions"))
+	require.NoError(t, err)
+	require.Equal(t, "blob:none", d.GitCloneFilter)
 }
 
 func TestLoadWorkflowsRejectsAmbiguousRouting(t *testing.T) {
@@ -181,6 +213,7 @@ func TestRevisionBindsEffectiveWorkflowSettingsWithoutChangingSessionIdentity(t 
 		func(o *Options) { o.SandboxTemplate = "other" },
 		func(o *Options) { o.Services = []string{} },
 		func(o *Options) { o.Language = "ru" },
+		func(o *Options) { o.GitCloneFilter = "blob:none" },
 		func(o *Options) { o.RunTimeoutSeconds++ },
 		func(o *Options) { o.HookTimeoutSeconds++ },
 	}
@@ -204,8 +237,10 @@ func TestDocumentedWorkflowExamplesLoad(t *testing.T) {
 		selected, ok := workflows.Select(id)
 		require.True(t, ok)
 		require.Equal(t, "selected-projects", selected.ID)
+		require.Equal(t, "blob:none", selected.GitCloneFilter)
 	}
 	selected, ok := workflows.Select(14)
 	require.True(t, ok)
 	require.Equal(t, "default-review", selected.ID)
+	require.Empty(t, selected.GitCloneFilter)
 }

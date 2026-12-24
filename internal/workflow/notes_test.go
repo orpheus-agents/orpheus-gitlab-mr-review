@@ -53,6 +53,7 @@ func TestWorkflowNotesLoadAndFreezeInSessionMetadata(t *testing.T) {
 func TestWorkflowNotesRejectBadMetadataAndTemplatesAtStartup(t *testing.T) {
 	t.Parallel()
 	for _, notes := range []string{
+		"<<: {notes: {<<: {success: null}}}", "notes: {<<: {success: true}}",
 		"notes: {success: '{{ .Reason }}'}", "notes: {fail: '{{ .SessionURL }}'}", "notes: {skip: skipped}", "skip: true", "notes: null", "notes: [success]", "notes: {unknown: text}", "notes: {success: true}", "notes: {fail: ''}", "notes: {success: ' '}", "notes: {fail: '{{ .Unknown }}'}", "notes: {success: '{{ .FindingsCount'}", "notes: {success: first, success: second}",
 	} {
 		t.Run(notes, func(t *testing.T) {

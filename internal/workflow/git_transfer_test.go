@@ -199,7 +199,7 @@ func TestGitTransferHTTP(t *testing.T) {
 			defer server.Close()
 			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 			defer cancel()
-			cmd := exec.CommandContext(ctx, "python3", "-I", "-", "clone", "--no-checkout", "--", server.URL+"/repo.git", ".")
+			cmd := exec.CommandContext(ctx, "python3", "-I", "-", "false", "1", "clone", "--no-checkout", "--", server.URL+"/repo.git", ".")
 			cmd.Stdin = strings.NewReader(gitTransfer)
 			cmd.Dir = t.TempDir()
 			cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + t.TempDir(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=credential.helper", "GIT_CONFIG_VALUE_0="}
@@ -223,7 +223,7 @@ exit 128
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "git"), []byte(script), 0700))
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "python3", "-I", "-", "clone")
+	cmd := exec.CommandContext(ctx, "python3", "-I", "-", "false", "1", "clone")
 	cmd.Dir = dir
 	cmd.Stdin = strings.NewReader(gitTransfer)
 	cmd.Env = append(os.Environ(), "PATH="+dir+string(os.PathListSeparator)+os.Getenv("PATH"), "HELPER_DIR="+dir)
