@@ -87,6 +87,11 @@ git cat-file -e "$ORPHEUS_GITLAB_DIFF_BASE_SHA^{commit}" || exit 1
 git cat-file -e "$ORPHEUS_GITLAB_DIFF_HEAD_SHA^{commit}" || exit 1
 if [ "$partial_clone" = true ]; then
   git_transfer checkout --detach "$ORPHEUS_GITLAB_DIFF_HEAD_SHA"
+  # A reused repository can hide tracked files even after a successful checkout.
+  sparse=$(git config --bool --default=false core.sparseCheckout) || exit 1
+  if [ "$sparse" = true ]; then
+    git_transfer sparse-checkout disable
+  fi
   git_transfer diff --no-ext-diff --no-textconv --binary --full-index --end-of-options "$ORPHEUS_GITLAB_DIFF_BASE_SHA...$ORPHEUS_GITLAB_DIFF_HEAD_SHA" --
 else
   git checkout --detach "$ORPHEUS_GITLAB_DIFF_HEAD_SHA" 1>&2 || exit 1

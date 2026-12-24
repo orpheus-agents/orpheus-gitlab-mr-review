@@ -33,6 +33,8 @@ func TestPartialClonePreparesOfflineReview(t *testing.T) {
 	git("add", "old")
 	git("commit", "-m", "history")
 	historical := git("rev-parse", "HEAD:old")
+	require.NoError(t, os.Mkdir(filepath.Join(source, "lib"), 0700))
+	write("lib/code", "base\n")
 	write("removed", "private-deleted-line\n")
 	write("old", "same\n")
 	write("binary", "\x00before")
@@ -42,6 +44,7 @@ func TestPartialClonePreparesOfflineReview(t *testing.T) {
 	git("checkout", "-b", "feature")
 	git("rm", "removed")
 	git("mv", "old", "new")
+	write("lib/code", "head\n")
 	write("binary", "\x00after")
 	git("commit", "-am", "feature")
 	git("checkout", "main")
@@ -116,6 +119,16 @@ func TestPartialClonePreparesOfflineReview(t *testing.T) {
 		runGit(t, workspace, "remote", "set-url", "origin", "wrong")
 		require.Contains(t, before(workspace, 1), "origin does not match")
 	}
+	// A same-origin workspace can have sparse paths left over from an earlier checkout.
+	sparse := t.TempDir()
+	runGit(t, sparse, "clone", "--sparse", "--filter=blob:none", origin, ".")
+	runGit(t, sparse, "checkout", "--detach", base)
+	require.NoFileExists(t, filepath.Join(sparse, "lib", "code"))
+	before(sparse, 0)
+	content, err := os.ReadFile(filepath.Join(sparse, "lib", "code"))
+	require.NoError(t, err)
+	require.Equal(t, "head\n", string(content))
+
 	git("update-ref", "refs/merge-requests/2989/head", base)
 	require.NotContains(t, before(t.TempDir(), 14), "stage=checkout")
 }

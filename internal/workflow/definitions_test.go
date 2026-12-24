@@ -78,6 +78,8 @@ func TestLoadWorkflowsRejectsInvalidDefinitionsAtomically(t *testing.T) {
 	t.Parallel()
 	valid := testFrontMatter + "---\nInstructions\n"
 	cases := map[string]string{
+		"merged null filter":   testFrontMatter + "<<: {git_clone_filter: null}\n---\nInstructions",
+		"merged empty filter":  testFrontMatter + "<<: {git_clone_filter: ''}\n---\nInstructions",
 		"empty filter":         testFrontMatter + "git_clone_filter: ''\n---\nInstructions",
 		"null filter":          testFrontMatter + "git_clone_filter: null\n---\nInstructions",
 		"filter list":          testFrontMatter + "git_clone_filter: [blob:none]\n---\nInstructions",
@@ -113,7 +115,7 @@ func TestLoadWorkflowsRejectsInvalidDefinitionsAtomically(t *testing.T) {
 	for name, content := range cases {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
-			writeWorkflow(t, dir, "a-valid.md", strings.Replace(valid, "id: review", "id: valid", 1))
+			writeWorkflow(t, dir, "a-valid.md", strings.Replace(valid, "id: review", "id: valid\nproject_ids: [10]", 1))
 			writeWorkflow(t, dir, "bad.md", content)
 			workflows, err := Load(dir, 4096)
 			require.ErrorContains(t, err, "bad.md")
@@ -121,6 +123,13 @@ func TestLoadWorkflowsRejectsInvalidDefinitionsAtomically(t *testing.T) {
 			require.False(t, ok, "partial configuration must not escape on failure")
 		})
 	}
+}
+
+func TestMergedCloneFilter(t *testing.T) {
+	t.Parallel()
+	d, err := parseDefinition([]byte(testFrontMatter + "<<: {git_clone_filter: 'blob:none'}\n---\nInstructions"))
+	require.NoError(t, err)
+	require.Equal(t, "blob:none", d.GitCloneFilter)
 }
 
 func TestLoadWorkflowsRejectsAmbiguousRouting(t *testing.T) {
@@ -213,8 +222,10 @@ func TestDocumentedWorkflowExamplesLoad(t *testing.T) {
 		selected, ok := workflows.Select(id)
 		require.True(t, ok)
 		require.Equal(t, "selected-projects", selected.ID)
+		require.Equal(t, "blob:none", selected.GitCloneFilter)
 	}
 	selected, ok := workflows.Select(14)
 	require.True(t, ok)
 	require.Equal(t, "default-review", selected.ID)
+	require.Empty(t, selected.GitCloneFilter)
 }

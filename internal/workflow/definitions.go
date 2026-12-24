@@ -195,20 +195,19 @@ func decodeFrontMatter(content []byte, target any) (string, error) {
 		if err := decoder.Decode(&extra); !errors.Is(err, io.EOF) {
 			return "", errors.New("front matter must contain exactly one YAML document")
 		}
-		// YAML null must not silently turn an explicit selector into a fallback.
-		var node yaml.Node
-		if err := yaml.Unmarshal(bytes.Join(lines[1:i], nil), &node); err != nil {
+		// Resolve YAML merges before checking presence and types. Explicit null
+		// must not silently turn a selector or clone filter into its default.
+		var fields map[string]yaml.Node
+		if err := yaml.Unmarshal(bytes.Join(lines[1:i], nil), &fields); err != nil {
 			return "", fmt.Errorf("invalid YAML front matter: %w", err)
 		}
-		if len(node.Content) != 1 || node.Content[0].Kind != yaml.MappingNode {
+		if fields == nil {
 			return "", errors.New("front matter must be a mapping")
 		}
-		fields := node.Content[0].Content
-		for j := 0; j < len(fields); j += 2 {
-			key, value := fields[j].Value, fields[j+1]
+		for key, value := range fields {
 			switch key {
 			case "git_clone_filter":
-				if value.Tag != "!!str" || value.Value == "" {
+				if value.Tag != "!!str" || value.Value != blobNone {
 					return "", errors.New("git_clone_filter must be the string blob:none")
 				}
 			case "notes":
@@ -259,9 +258,6 @@ func (d *Definition) validate() error {
 	}
 	if d.SandboxTemplate == "" {
 		return errors.New("sandbox_template is required")
-	}
-	if d.GitCloneFilter != "" && d.GitCloneFilter != blobNone {
-		return errors.New("git_clone_filter must be the string blob:none")
 	}
 	if d.Services == nil {
 		return errors.New("services is required; use [] when no services are needed")
