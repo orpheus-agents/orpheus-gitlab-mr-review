@@ -125,6 +125,20 @@ func TestLoadWorkflowsRejectsInvalidDefinitionsAtomically(t *testing.T) {
 	}
 }
 
+func TestMergedWorkflowAliases(t *testing.T) {
+	t.Parallel()
+	d, err := parseDefinition([]byte(`---
+id: review
+profile: &shared review
+<<: {sandbox_template: *shared, services: [*shared]}
+---
+Instructions`))
+	require.NoError(t, err)
+	require.Equal(t, "review", d.SandboxTemplate)
+	require.Equal(t, []string{"review"}, d.Services)
+	require.Empty(t, d.GitCloneFilter)
+}
+
 func TestMergedCloneFilter(t *testing.T) {
 	t.Parallel()
 	d, err := parseDefinition([]byte(testFrontMatter + "<<: {git_clone_filter: 'blob:none'}\n---\nInstructions"))

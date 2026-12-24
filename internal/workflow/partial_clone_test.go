@@ -143,6 +143,14 @@ func TestPartialClonePreparesOfflineReview(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "head\n", string(content))
 
+	linked := t.TempDir()
+	runGit(t, sparse, "worktree", "add", "--detach", linked, base)
+	require.FileExists(t, filepath.Join(linked, ".git"))
+	require.NotContains(t, before(linked, 0), "stage=clone")
+	require.Equal(t, head, strings.TrimSpace(runGit(t, linked, "rev-parse", "HEAD")))
+	runGit(t, sparse, "remote", "set-url", "origin", "wrong")
+	require.Contains(t, before(linked, 1), "origin does not match")
+
 	git("update-ref", "refs/merge-requests/2989/head", base)
 	require.NotContains(t, before(t.TempDir(), 14), "stage=checkout")
 }

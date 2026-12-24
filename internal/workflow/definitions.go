@@ -204,7 +204,8 @@ func decodeFrontMatter(content []byte, target any) (string, error) {
 		if fields == nil {
 			return "", errors.New("front matter must be a mapping")
 		}
-		for key, value := range fields {
+		for key, node := range fields {
+			value := resolveAlias(&node)
 			switch key {
 			case "git_clone_filter":
 				if value.Tag != "!!str" || value.Value != blobNone {
@@ -215,7 +216,7 @@ func decodeFrontMatter(content []byte, target any) (string, error) {
 					return "", errors.New("notes must be a mapping")
 				}
 				for k := 0; k < len(value.Content); k += 2 {
-					noteValue := value.Content[k+1]
+					noteValue := resolveAlias(value.Content[k+1])
 					if noteValue.Tag != "!!str" || strings.TrimSpace(noteValue.Value) == "" {
 						return "", fmt.Errorf("notes.%s must be a non-empty string", value.Content[k].Value)
 					}
@@ -228,7 +229,8 @@ func decodeFrontMatter(content []byte, target any) (string, error) {
 				if value.Kind != yaml.SequenceNode {
 					return "", fmt.Errorf("%s must be a list", key)
 				}
-				for _, item := range value.Content {
+				for _, element := range value.Content {
+					item := resolveAlias(element)
 					if key == "services" && item.Tag != "!!str" {
 						return "", errors.New("services must contain strings")
 					}
@@ -241,6 +243,13 @@ func decodeFrontMatter(content []byte, target any) (string, error) {
 		return string(bytes.Join(lines[i+1:], nil)), nil
 	}
 	return "", errors.New("YAML front matter is not closed")
+}
+
+func resolveAlias(node *yaml.Node) *yaml.Node {
+	if node.Kind == yaml.AliasNode {
+		return node.Alias
+	}
+	return node
 }
 
 func (d *Definition) validate() error {

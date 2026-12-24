@@ -61,18 +61,17 @@ git_transfer() {
   done
 }
 
-if [ ! -d .git ]; then
-  if [ "$partial_clone" = true ]; then
-    git_transfer clone --filter=blob:none --no-checkout -- "$ORPHEUS_GITLAB_PROJECT_CLONE_URL" . 1>&2
-  else
-    git_transfer clone --no-checkout -- "$ORPHEUS_GITLAB_PROJECT_CLONE_URL" . 1>&2
-  fi
-else
+# A linked worktree has a .git file pointing at its Git directory.
+if [ -d .git ] || { [ "$partial_clone" = true ] && [ -f .git ]; }; then
   origin=$(git remote get-url origin) || exit 1
   test "$origin" = "$ORPHEUS_GITLAB_PROJECT_CLONE_URL" || {
     echo "before_run: existing checkout origin does not match contract" >&2
     exit 1
   }
+elif [ "$partial_clone" = true ]; then
+  git_transfer clone --filter=blob:none --no-checkout -- "$ORPHEUS_GITLAB_PROJECT_CLONE_URL" . 1>&2
+else
+  git_transfer clone --no-checkout -- "$ORPHEUS_GITLAB_PROJECT_CLONE_URL" . 1>&2
 fi
 
 git_transfer fetch --no-tags origin 1>&2
