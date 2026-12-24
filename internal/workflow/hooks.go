@@ -87,19 +87,38 @@ test "$head_sha" = "$ORPHEUS_GITLAB_DIFF_HEAD_SHA" || {
 git cat-file -e "$ORPHEUS_GITLAB_DIFF_BASE_SHA^{commit}" || exit 1
 git cat-file -e "$ORPHEUS_GITLAB_DIFF_HEAD_SHA^{commit}" || exit 1
 if [ "$partial_clone" = true ]; then
-  git_transfer checkout --detach "$ORPHEUS_GITLAB_DIFF_HEAD_SHA"
-  # A reused repository can hide tracked files even after a successful checkout.
-  sparse=$(git config --bool --default=false core.sparseCheckout) || exit 1
-  if [ "$sparse" = true ]; then
-    git_transfer sparse-checkout disable
-  fi
-  if [ "$reused" = true ]; then
+  # Switching HEAD can hide edits that match the incoming commit. Git status
+  # alone skips assume-unchanged entries and manually hidden paths.
+  require_clean_checkout() {
+    if ! python3 -I - "$1" 2>/dev/null <<'ORPHEUS_CHECK_INDEX'
+import subprocess
+import sys
+
+allow_sparse = sys.argv[1] == "true"
+entries = subprocess.check_output(["git", "ls-files", "-v", "-z"]).split(b"\0")
+sys.exit(any(entry[:1].islower() or (not allow_sparse and entry.startswith(b"S ")) for entry in entries))
+ORPHEUS_CHECK_INDEX
+    then
+      echo "before_run: existing checkout has hidden tracked paths" >&2
+      exit 1
+    fi
     changes=$(git status --porcelain --untracked-files=no 2>/dev/null) || exit 1
     test -z "$changes" || {
       echo "before_run: existing checkout has tracked changes" >&2
       exit 1
     }
+  }
+  sparse=$(git config --bool --default=false core.sparseCheckout) || exit 1
+  if [ "$reused" = true ]; then
+    index_path=$(git rev-parse --git-path index) || exit 1
+    # A previous clone --no-checkout may not have created an index yet.
+    if [ -f "$index_path" ]; then require_clean_checkout "$sparse"; fi
   fi
+  git_transfer checkout --detach "$ORPHEUS_GITLAB_DIFF_HEAD_SHA"
+  if [ "$sparse" = true ]; then
+    git_transfer sparse-checkout disable
+  fi
+  if [ "$reused" = true ]; then require_clean_checkout false; fi
   git_transfer diff --no-ext-diff --no-textconv --binary --full-index --end-of-options "$ORPHEUS_GITLAB_DIFF_BASE_SHA...$ORPHEUS_GITLAB_DIFF_HEAD_SHA" --
 else
   git checkout --detach "$ORPHEUS_GITLAB_DIFF_HEAD_SHA" 1>&2 || exit 1

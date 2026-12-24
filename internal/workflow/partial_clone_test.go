@@ -143,6 +143,30 @@ func TestPartialClonePreparesOfflineReview(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "head\n", string(content))
 
+	unfinished := t.TempDir()
+	runGit(t, unfinished, "clone", "--no-checkout", "--filter=blob:none", origin, ".")
+	require.NotContains(t, before(unfinished, 0), "stage=clone")
+	require.FileExists(t, filepath.Join(unfinished, "lib", "code"))
+
+	// A staged file matching the incoming revision would look clean after checkout.
+	staged := t.TempDir()
+	runGit(t, sparse, "worktree", "add", "--detach", staged, base)
+	require.NoError(t, os.WriteFile(filepath.Join(staged, "lib", "code"), []byte("head\n"), 0600))
+	runGit(t, staged, "add", "lib/code")
+	require.Contains(t, before(staged, 1), "tracked changes")
+	require.Equal(t, base, strings.TrimSpace(runGit(t, staged, "rev-parse", "HEAD")))
+	require.Equal(t, "head\n", runGit(t, staged, "show", ":lib/code"))
+
+	for _, flag := range []string{"--skip-worktree", "--assume-unchanged"} {
+		hidden := t.TempDir()
+		runGit(t, sparse, "worktree", "add", "--detach", hidden, base)
+		runGit(t, hidden, "update-index", flag, "lib/code")
+		require.NoError(t, os.Remove(filepath.Join(hidden, "lib", "code")))
+		require.Contains(t, before(hidden, 1), "hidden tracked paths", flag)
+		require.Equal(t, base, strings.TrimSpace(runGit(t, hidden, "rev-parse", "HEAD")), flag)
+		require.NoFileExists(t, filepath.Join(hidden, "lib", "code"), flag)
+	}
+
 	linked := t.TempDir()
 	runGit(t, sparse, "worktree", "add", "--detach", linked, base)
 	require.FileExists(t, filepath.Join(linked, ".git"))
