@@ -95,8 +95,15 @@ func TestListActiveSessionsReadsLatestRunAndProjectsRecoveryIdentity(t *testing.
 		case "/api/v1/sessions":
 			require.Equal(t, http.MethodGet, request.Method)
 			require.Equal(t, "active", request.URL.Query().Get("activity"))
+			require.Equal(t, []string{"configuration.agent.instructions,configuration.hooks,final_message"}, request.URL.Query()["exclude"])
 			require.Equal(t, "gitlab/mr-review", request.URL.Query().Get("namespace"))
 			require.Equal(t, "asc", request.URL.Query().Get("order"))
+			if requests == 3 {
+				require.Equal(t, "next", request.URL.Query().Get("cursor"))
+				_, _ = io.WriteString(response, `{"items":[],"next_cursor":null}`)
+				return
+			}
+			require.Equal(t, 1, requests)
 			_, _ = io.WriteString(response, `{
 				"items":[{
 					"id":"00000000-0000-4000-8000-000000000001",
@@ -108,10 +115,11 @@ func TestListActiveSessionsReadsLatestRunAndProjectsRecoveryIdentity(t *testing.
 					"created_at":"2026-10-02T10:00:00Z",
 					"last_run_created_at":"2026-10-02T10:00:00Z"
 				}],
-				"next_cursor":null
+				"next_cursor":"next"
 			}`)
 		case "/api/v1/sessions/00000000-0000-4000-8000-000000000001/runs/00000000-0000-4000-8000-000000000002":
 			require.Equal(t, http.MethodGet, request.Method)
+			require.False(t, request.URL.Query().Has("exclude"))
 			_, _ = io.WriteString(response, `{
 				"id":"00000000-0000-4000-8000-000000000002",
 				"session_id":"00000000-0000-4000-8000-000000000001",
@@ -130,7 +138,7 @@ func TestListActiveSessionsReadsLatestRunAndProjectsRecoveryIdentity(t *testing.
 	sessions, err := client.ListActiveSessions(context.Background(), "gitlab/mr-review")
 
 	require.NoError(t, err)
-	require.Equal(t, 2, requests)
+	require.Equal(t, 3, requests)
 	require.Equal(t, []Session{{
 		ID:               "00000000-0000-4000-8000-000000000001",
 		RunID:            "00000000-0000-4000-8000-000000000002",

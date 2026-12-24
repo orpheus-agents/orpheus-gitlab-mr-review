@@ -251,6 +251,7 @@ func (c *Client) ListActiveSessions(ctx context.Context, namespace string) ([]Se
 	}
 	activity := api.Active
 	params := &api.ListSessionsParams{
+		Exclude:   &[]api.SessionExclude{api.ConfigurationAgentInstructions, api.ConfigurationHooks, api.FinalMessage},
 		Activity:  &activity,
 		Namespace: &namespace,
 		Order:     new(api.ListSessionsParamsOrderAsc),
