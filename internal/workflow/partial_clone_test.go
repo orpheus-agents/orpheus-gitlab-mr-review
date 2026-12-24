@@ -119,6 +119,20 @@ func TestPartialClonePreparesOfflineReview(t *testing.T) {
 		runGit(t, workspace, "remote", "set-url", "origin", "wrong")
 		require.Contains(t, before(workspace, 1), "origin does not match")
 	}
+	// Explicit --filter on fetch would convert an existing full repository into
+	// a promisor repository. Only the initial clone opts into partial storage.
+	full := t.TempDir()
+	runGit(t, full, "clone", origin, ".")
+	runGit(t, full, "checkout", "--detach", base)
+	write("unrelated", "new on main only\n")
+	git("add", "unrelated")
+	git("commit", "-m", "advance main after the full clone")
+	log := before(full, 0)
+	require.NotContains(t, log, "stage=clone")
+	require.Contains(t, log, "stage=diff")
+	require.Equal(t, "false", strings.TrimSpace(runGit(t, full, "config", "--bool", "--default=false", "remote.origin.promisor")))
+	require.Equal(t, "new on main only\n", runGit(t, full, "-c", "protocol.allow=never", "show", "origin/main:unrelated"))
+
 	// A same-origin workspace can have sparse paths left over from an earlier checkout.
 	sparse := t.TempDir()
 	runGit(t, sparse, "clone", "--sparse", "--filter=blob:none", origin, ".")
