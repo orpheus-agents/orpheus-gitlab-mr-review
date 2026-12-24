@@ -157,11 +157,15 @@ func TestPartialClonePreparesOfflineReview(t *testing.T) {
 	require.Equal(t, base, strings.TrimSpace(runGit(t, staged, "rev-parse", "HEAD")))
 	require.Equal(t, "head\n", runGit(t, staged, "show", ":lib/code"))
 
-	hidden := t.TempDir()
-	runGit(t, sparse, "worktree", "add", "--detach", hidden, head)
-	runGit(t, hidden, "update-index", "--skip-worktree", "other")
-	require.NoError(t, os.Remove(filepath.Join(hidden, "other")))
-	require.Contains(t, before(hidden, 1), "hidden tracked paths")
+	for _, flag := range []string{"--skip-worktree", "--assume-unchanged"} {
+		hidden := t.TempDir()
+		runGit(t, sparse, "worktree", "add", "--detach", hidden, base)
+		runGit(t, hidden, "update-index", flag, "lib/code")
+		require.NoError(t, os.Remove(filepath.Join(hidden, "lib", "code")))
+		require.Contains(t, before(hidden, 1), "hidden tracked paths", flag)
+		require.Equal(t, base, strings.TrimSpace(runGit(t, hidden, "rev-parse", "HEAD")), flag)
+		require.NoFileExists(t, filepath.Join(hidden, "lib", "code"), flag)
+	}
 
 	linked := t.TempDir()
 	runGit(t, sparse, "worktree", "add", "--detach", linked, base)
