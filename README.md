@@ -127,9 +127,15 @@ variables. `profile`, `sandbox_template` and service codes must already exist in
 are rejected by its API. `services` is sent as `configuration.sandbox.services`, including an explicit
 empty list. Service codes start with a lowercase letter, contain lowercase letters, digits, `_` or `-`,
 and are at most 64 characters long. Service credentials and repository access are supplied by Orpheus;
-the connector's `GITLAB_TOKEN` is not copied to the agent. This connector requires Orpheus v0.24.0 or
-later. Upgrade the connector with the core so active review recovery can read the service
-references returned by session and run endpoints.
+the connector's `GITLAB_TOKEN` is not copied to the agent.
+
+Upgrade Orpheus to v0.27.0 or later before updating the connector. If the core
+still uses `[services.*]` in TOML, follow the
+[service migration guide](https://github.com/orpheus-agents/orpheus/blob/v0.27.0/docs/services.md#upgrading).
+The API and worker reject those sections at startup.
+
+Active review recovery excludes agent instructions, hook settings and final
+messages from each session list page. It reads each latest run separately.
 
 The Markdown body is passed as agent instructions and replaces the profile's instructions. The
 connector adds an output language directive only when `language` is present. It applies to agent
@@ -230,7 +236,7 @@ docker run --detach \
   --restart unless-stopped \
   --env-file .env \
   --volume /host/path/workflows:/var/app/workflows:ro \
-  retailcrm/orpheus-gitlab-mr-review:0.3.0
+  retailcrm/orpheus-gitlab-mr-review:0.7.1
 ```
 
 For this example, configure:
