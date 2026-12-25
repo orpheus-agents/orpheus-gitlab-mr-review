@@ -37,8 +37,8 @@ github.com/oapi-codegen/nullable v1.2.0 h1:VflFkDW980KhBPiFF7nWSyjg+r4Obqj8lXipV
 github.com/oapi-codegen/nullable v1.2.0/go.mod h1:KUZ3vUzkmEKY90ksAmit2+5juDIhIZhfDl+0PwOQlFY=
 github.com/oapi-codegen/runtime v1.8.0 h1:RJzEgQSJQADEPaG1cYuSCKYai/cCVRE2xnkrqhJs/3c=
 github.com/oapi-codegen/runtime v1.8.0/go.mod h1:GwV7hC2hviaMzj+ITfHVRESK5J2W/GefVwIND/bMGvU=
-github.com/orpheus-agents/orpheus v0.27.0 h1:9oj/a46rppa+1Jtt5plrp6tNQ/gwBfP8x19hrK6Qf38=
-github.com/orpheus-agents/orpheus v0.27.0/go.mod h1:mDxuGEhGP1W80Mu/O9PKNR7S+o7KJR7rvF6ss0XyEBg=
+github.com/orpheus-agents/orpheus v0.28.0 h1:Q84m6Y3nBam3dmn1KyeXyEQOfdszuEEl+VGaVtd0SyA=
+github.com/orpheus-agents/orpheus v0.28.0/go.mod h1:mDxuGEhGP1W80Mu/O9PKNR7S+o7KJR7rvF6ss0XyEBg=
 github.com/pelletier/go-toml/v2 v2.4.3 h1:GTRvJQutkOSftxIFD5xw9aepkYNuPWmVJpffdDPYVpY=
 github.com/pelletier/go-toml/v2 v2.4.3/go.mod h1:2gIqNv+qfxSVS7cM2xJQKtLSTLUE9V8t9Stt+h56mCY=
 github.com/pmezard/go-difflib v1.0.0/go.mod h1:iKH77koFhYxTK1pcRnkKkqfTogsbg7gZNVY4sRDYZ/4=

@@ -129,10 +129,12 @@ empty list. Service codes start with a lowercase letter, contain lowercase lette
 and are at most 64 characters long. Service credentials and repository access are supplied by Orpheus;
 the connector's `GITLAB_TOKEN` is not copied to the agent.
 
-Upgrade Orpheus to v0.27.0 or later before updating the connector. If the core
+Upgrade Orpheus to v0.28.0 or later before updating the connector. If the core
 still uses `[services.*]` in TOML, follow the
 [service migration guide](https://github.com/orpheus-agents/orpheus/blob/v0.27.0/docs/services.md#upgrading).
 The API and worker reject those sections at startup.
+
+At startup the connector [checks every workflow’s profile and sandbox template](docs/workflow-validation.md).
 
 Active review recovery excludes agent instructions, hook settings and final
 messages from each session list page. It reads each latest run separately.
