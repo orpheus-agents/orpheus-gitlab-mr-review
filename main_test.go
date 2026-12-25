@@ -57,6 +57,12 @@ func TestFailuresEmitJSONAndExitOne(t *testing.T) {
 			errorText:  "read config:",
 		},
 		{
+			name:      "invalid catalog port",
+			env:       []string{"ORPHEUS_BASE_URL=https://core.example:65536", "GITLAB_BASE_URL=" + gitLab.URL, "GITLAB_TOKEN=test-token"},
+			msg:       "failed to load configuration",
+			errorText: "ORPHEUS_BASE_URL must use a valid TCP port",
+		},
+		{
 			name:      "invalid logger configuration",
 			env:       []string{"LOG_LEVEL=invalid"},
 			msg:       "failed to initialize application",
@@ -70,8 +76,14 @@ func TestFailuresEmitJSONAndExitOne(t *testing.T) {
 			errorText: "workflows",
 		},
 		{
+			name:      "incompatible workflow",
+			msg:       "application failed",
+			errorText: `workflow "test-review": base: profile "test-profile", template "test-template": incompatible_harness`,
+			workflows: true,
+		},
+		{
 			name:      "runtime failure",
-			env:       []string{"LOG_LEVEL=debug"},
+			env:       []string{"LOG_LEVEL=debug", "ORPHEUS_WEB_BASE_URL=https://web.example.com:"},
 			msg:       "application failed",
 			errorText: "resolve authenticated GitLab reviewer:",
 			workflows: true,
@@ -81,6 +93,23 @@ func TestFailuresEmitJSONAndExitOne(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
+			core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				var item string
+				switch r.URL.Path {
+				case "/api/v1/profiles":
+					item = `{"name":"test-profile","active":true,"account_active":true,"harness":"codex"}`
+				case "/api/v1/templates":
+					item = `{"name":"test-template","active":true,"harnesses":["codex"]}`
+					if tt.name == "incompatible workflow" {
+						item = `{"name":"test-template","active":true,"harnesses":["opencode"]}`
+					}
+				default:
+					http.NotFound(w, r)
+					return
+				}
+				_, _ = w.Write([]byte(`{"items":[` + item + `],"next_cursor":null,"prev_cursor":null}`))
+			}))
+			t.Cleanup(core.Close)
 			dir := t.TempDir()
 			if tt.configFile != "" {
 				require.NoError(t, os.WriteFile(filepath.Join(dir, ".env"), []byte(tt.configFile), 0o600))
@@ -105,7 +134,7 @@ func TestFailuresEmitJSONAndExitOne(t *testing.T) {
 				cmd.Env = append(cmd.Env,
 					"GITLAB_BASE_URL="+gitLab.URL,
 					"GITLAB_TOKEN=test-token",
-					"ORPHEUS_BASE_URL=https://orpheus.example.com",
+					"ORPHEUS_BASE_URL="+core.URL,
 					"ORPHEUS_API_KEY=test-key",
 					"WORKFLOWS_DIR=workflows",
 					"HTTP_TIMEOUT_SECONDS=1",

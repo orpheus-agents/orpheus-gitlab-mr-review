@@ -91,45 +91,8 @@ func Code(err error) string {
 	return ""
 }
 
-type apiClient interface {
-	ListAllRuns(
-		ctx context.Context,
-		params *api.ListAllRunsParams,
-		reqEditors ...api.RequestEditorFn,
-	) (*http.Response, error)
-	ListSessions(
-		ctx context.Context,
-		params *api.ListSessionsParams,
-		reqEditors ...api.RequestEditorFn,
-	) (*http.Response, error)
-	GetRun(
-		ctx context.Context,
-		sid uuid.UUID,
-		rid uuid.UUID,
-		reqEditors ...api.RequestEditorFn,
-	) (*http.Response, error)
-	CreateSession(
-		ctx context.Context,
-		params *api.CreateSessionParams,
-		body api.CreateSessionJSONRequestBody,
-		reqEditors ...api.RequestEditorFn,
-	) (*http.Response, error)
-	GetHistory(
-		ctx context.Context,
-		sid uuid.UUID,
-		params *api.GetHistoryParams,
-		reqEditors ...api.RequestEditorFn,
-	) (*http.Response, error)
-	CancelRun(
-		ctx context.Context,
-		sid uuid.UUID,
-		rid uuid.UUID,
-		reqEditors ...api.RequestEditorFn,
-	) (*http.Response, error)
-}
-
 type Client struct {
-	api apiClient
+	api *api.Client
 }
 
 func New(baseURL, token string, timeout time.Duration) (*Client, error) {
@@ -137,6 +100,9 @@ func New(baseURL, token string, timeout time.Duration) (*Client, error) {
 		return nil, errors.New("create Orpheus client: base URL is required")
 	}
 	token = strings.TrimSpace(token)
+	if strings.IndexFunc(token, func(r rune) bool { return r < 0x20 || r == 0x7f }) >= 0 {
+		return nil, errors.New("invalid ORPHEUS_API_KEY for bearer authorization")
+	}
 	if token == "" {
 		return nil, errors.New("create Orpheus client: API key is required")
 	}

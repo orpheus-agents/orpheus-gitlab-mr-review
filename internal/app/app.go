@@ -19,6 +19,7 @@ import (
 )
 
 type App struct {
+	checkWorkflows  func(context.Context, int) (bool, error)
 	logger          *zap.Logger
 	services        []namedService
 	shutdownTimeout time.Duration
@@ -95,7 +96,11 @@ func New(cfg config.Config) (*App, error) {
 		GitLabHost:   cfg.GitLab.BaseURL,
 	})
 
+	selections := workflows.Selections()
 	return &App{
+		checkWorkflows: func(ctx context.Context, attempt int) (bool, error) {
+			return orpheusClient.CheckWorkflows(ctx, cfg.HTTPTimeout, attempt, selections)
+		},
 		logger: logger,
 		services: []namedService{
 			{name: "review reconciler", service: reconciler},
@@ -106,6 +111,30 @@ func New(cfg config.Config) (*App, error) {
 }
 
 func (a *App) Run(ctx context.Context) error {
+	// Do not start the watcher or the reconciler until every selection passes.
+	for attempt := 0; ; attempt++ {
+		retry, err := a.checkWorkflows(ctx, attempt)
+		if ctx.Err() != nil {
+			return nil
+		}
+		if err == nil {
+			break
+		}
+		if !retry {
+			return fmt.Errorf("validate workflows: %w", err)
+		}
+		level := zap.WarnLevel
+		if attempt == 0 {
+			level = zap.ErrorLevel
+		}
+		a.logger.Log(level, "waiting for Orpheus catalogs", zap.Error(err))
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-time.After(5 * time.Second):
+		}
+	}
+	a.logger.Info("workflow catalog validation passed")
 	appCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 

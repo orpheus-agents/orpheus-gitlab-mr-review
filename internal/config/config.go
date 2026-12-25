@@ -240,8 +240,14 @@ func parseBaseURL(name, value string) (string, error) {
 	if parsed.Scheme != "http" && parsed.Scheme != "https" {
 		return "", fmt.Errorf("%s must use http or https", name)
 	}
-	if parsed.Host == "" {
+	if parsed.Hostname() == "" {
 		return "", fmt.Errorf("%s must include a host", name)
+	}
+	if port := parsed.Port(); port != "" {
+		n, err := strconv.ParseUint(port, 10, 16)
+		if err != nil || n == 0 {
+			return "", fmt.Errorf("%s must use a valid TCP port", name)
+		}
 	}
 	if parsed.User != nil {
 		return "", fmt.Errorf("%s must not include credentials", name)
