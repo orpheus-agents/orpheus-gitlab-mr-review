@@ -19,7 +19,7 @@ import (
 )
 
 type App struct {
-	checkWorkflows  func(context.Context, int) (bool, error)
+	checkWorkflows  func(context.Context) (bool, error)
 	logger          *zap.Logger
 	services        []namedService
 	shutdownTimeout time.Duration
@@ -98,8 +98,8 @@ func New(cfg config.Config) (*App, error) {
 
 	selections := workflows.Selections()
 	return &App{
-		checkWorkflows: func(ctx context.Context, attempt int) (bool, error) {
-			return orpheusClient.CheckWorkflows(ctx, cfg.HTTPTimeout, attempt, selections)
+		checkWorkflows: func(ctx context.Context) (bool, error) {
+			return orpheusClient.CheckWorkflows(ctx, selections)
 		},
 		logger: logger,
 		services: []namedService{
@@ -113,7 +113,7 @@ func New(cfg config.Config) (*App, error) {
 func (a *App) Run(ctx context.Context) error {
 	// Do not start the watcher or the reconciler until every selection passes.
 	for attempt := 0; ; attempt++ {
-		retry, err := a.checkWorkflows(ctx, attempt)
+		retry, err := a.checkWorkflows(ctx)
 		if ctx.Err() != nil {
 			return nil
 		}
